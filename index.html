@@ -208,10 +208,39 @@ body .adm-sec .file-label{opacity:1;pointer-events:auto;min-height:50px;backgrou
 .gs-prev tr.hdr td{background:#e0e7ff;font-weight:700}
 .gs-prev td.bc{background:#dcfce7}
 .gs-prev td.n{color:var(--muted);background:#f1f5f9}
+
+/* ---- Bổ sung: popup (trình duyệt nhúng / cài đặt / thống kê), thông báo trong trang, cài đặt thông báo ---- */
+.pw-popup-root{position:fixed;left:0;right:0;bottom:0;z-index:45;display:flex;justify-content:center;padding:0 12px calc(12px + env(safe-area-inset-bottom));pointer-events:none}
+.pw-card{position:relative;width:min(100%,520px);max-height:80vh;overflow:auto;background:#fff;color:var(--ink);border-radius:20px;padding:16px 16px 14px;box-shadow:0 12px 36px #0000006b;pointer-events:auto}
+.pw-head{display:flex;align-items:center;gap:10px;padding-right:44px}
+.pw-ico{flex:none;width:40px;height:40px;border-radius:12px;background:#e0e7ff;display:grid;place-items:center;font-size:20px}
+.pw-title{font-size:16.5px;line-height:1.3;margin:0;overflow-wrap:anywhere}
+.pw-x{position:absolute;top:8px;right:8px;width:44px;height:44px;min-height:44px;padding:0;border-radius:12px;background:#eef2f7;color:var(--ink);font-size:16px}
+.pw-text{margin-top:10px;font-size:14px;color:#334155;overflow-wrap:anywhere}
+.pw-steps{margin:10px 0 0;padding-left:20px;font-size:14px;color:#334155}.pw-steps li{margin:4px 0}
+.pw-actions{display:flex;gap:10px;margin-top:12px}.pw-actions>button{flex:1;min-width:0}
+.pw-guide{margin-top:12px;border-top:1px dashed #cbd5e1;padding-top:10px}
+.pw-url{width:100%;min-height:46px;margin-top:10px;font-size:14px}
+.pw-note{margin-top:10px}
+.pw-toast-root{position:fixed;left:0;right:0;top:calc(8px + env(safe-area-inset-top));z-index:60;display:flex;justify-content:center;padding:0 12px;pointer-events:none}
+.pw-toast{display:flex;align-items:flex-start;gap:10px;width:min(100%,520px);background:var(--green-d);color:#fff;border-radius:16px;padding:12px 6px 12px 14px;box-shadow:0 8px 28px #00000066;pointer-events:auto;font-size:14px;line-height:1.4}
+.pw-toast-body{flex:1;min-width:0;overflow-wrap:anywhere}.pw-toast-body strong{display:block;font-size:15px}
+.pw-toast .pw-toast-x{flex:none;width:44px;height:44px;min-height:44px;padding:0;margin:-6px 0;border-radius:12px;background:#ffffff26;color:#fff;font-size:15px}
+.pw-opt{display:flex;align-items:flex-start;gap:10px;padding:10px;min-height:48px;border:1px solid var(--line);border-radius:12px;background:#f8fafc;margin-top:10px;font-size:14px;font-weight:600;cursor:pointer}
+.pw-opt input{flex:none;width:22px;height:22px;margin:0}
+@media(prefers-reduced-motion:no-preference){.pw-card,.pw-toast{animation:pwIn .18s ease-out}@keyframes pwIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}}
 </style>
 <!-- ============ CẤU HÌNH DUY NHẤT: dán URL "Ứng dụng web" Google Apps Script (kết thúc bằng /exec) vào giữa hai dấu nháy ============
      URL này không phải bí mật: nó chỉ cho phép ĐỌC giá. Ghi dữ liệu luôn cần mật khẩu quản trị (lưu trong Script Properties của Apps Script). -->
 <script>window.PRICE_API_URL = "https://script.google.com/macros/s/AKfycbyTy_LMkTolvgrWUCQGvsa693xim494KUaD82qKvzDaQskdqFCKMdnBl7drzebrFgWK/exec";</script>
+<!-- ============ CẤU HÌNH GA4 / THÔNG BÁO (bổ sung) ============
+     ga4MeasurementId: thay "G-XXXXXXXXXX" bằng Measurement ID thật của GA4 (dạng G-ABC123XYZ4).
+                       Giữ nguyên giá trị mẫu = Analytics TẮT: không tải gì từ Google, không hiện hộp thoại xin đồng ý.
+     analyticsEnabled: false = tắt hẳn Analytics dù đã có ID.
+     requireAnalyticsConsent: true = chỉ tải/gửi GA4 sau khi người dùng bấm "Đồng ý" (khuyến nghị).
+     recheckMinutes: tự kiểm tra lại giá mới khi người dùng quay lại trang sau ngần ấy phút (0 = chỉ kiểm tra lúc mở trang).
+     autoFirstSync: true = thiết bị chưa có bảng giá thì tự tải một lần (người dùng không phải bấm nút); false = giữ nguyên cách cũ, chỉ tải khi bấm nút. -->
+<script>window.PW_CONFIG = { analyticsEnabled: true, ga4MeasurementId: "G-XXXXXXXXXX", requireAnalyticsConsent: true, recheckMinutes: 30, autoFirstSync: true };</script>
 </head>
 <body>
 <header class="card app-head">
@@ -230,6 +259,7 @@ body .adm-sec .file-label{opacity:1;pointer-events:auto;min-height:50px;backgrou
     </div>
     <button id="syncPrices" class="green" type="button">🔄 Cập nhật dữ liệu mới nhất</button>
     <div id="priceStatus" class="status" aria-live="polite"></div>
+    <button id="pwOpenSettings" class="light btn-sm" type="button" style="width:100%;margin-top:10px">🔔 Cài đặt thông báo giá mới</button>
   </section>
 
   <section class="card" id="dataCard">
@@ -659,6 +689,7 @@ async function doRestore() {
   else flashStoreStatus(`Đã khôi phục ${restored} file đã lưu.`, "success");
   if (dataSources.some(s => s.status === "ready")) setStatus(scanStatus, "Dữ liệu đã được khôi phục. Bạn có thể nhập mã hoặc bật camera.", "success");
   perfNote(`Khôi phục ${restored} file`, t0);
+  pwTrack("excel_restore", { restored_files: restored, total_files: saved.length });   // [bổ sung] chỉ số lượng file
   // Chỉ ĐỌC trạng thái lưu trữ bền vững; việc xin cấp quyền chỉ làm sau khi người dùng lưu file (tránh hộp thoại bất ngờ).
   try { navigator.storage?.persisted?.().then(v => { persistState = v ? "granted" : "denied"; updateStorageNote(); }).catch(() => updateStorageNote()); } catch (error) { updateStorageNote(); }
 }
@@ -1102,6 +1133,7 @@ async function addFiles(files) {
       if(index===-1){source.status="pending";renderSources();showColumnPicker(source);setStatus(fileStatus,`Cần chọn cột mã vạch cho "${source.file.name}".`,"error");}
       else await finalizeSource(source,index);
       scheduleSave(source,true);      // tự động lưu ngay khi file đọc được (không cần bấm lưu)
+      pwOnExcelUpload(source);        // [bổ sung] phân tích: chỉ trạng thái + số sheet, không gửi tên file hay nội dung
     }catch(error){
       if(error.name==="LibLoadError"){dataSources=dataSources.filter(s=>s!==source);notes.push(error.message+" Hãy kiểm tra mạng rồi chọn lại file.");continue;}   // chưa đọc được vì thiếu thư viện: không giữ thẻ lỗi
       source.status="error";source.errors=[error.message||"Không đọc được file Excel."];source.products=[];source.buffer=null;renderSources();setFileStatus();
@@ -1238,6 +1270,7 @@ function searchBarcode(value) {
       ).join("; ");
     }
     setStatus(scanStatus, message, "error");
+    pwOnSearch(false, 0);           // [bổ sung] chỉ gửi found/số kết quả/cách tìm, KHÔNG gửi mã vạch
     return;
   }
 
@@ -1257,6 +1290,7 @@ function searchBarcode(value) {
   const dupRows = matches.reduce((n, m) => n + m.others.length, 0) + gsHits.reduce((n, h) => n + h.others.length, 0);
   resultSummary.textContent = `Mã vạch ${query} · ${total} kết quả` + (gsTotal ? ` (${gsTotal} từ Google Sheets)` : "") + (readySources.length ? ` · có trong ${foundIds.size}/${readySources.length} file Excel` : "") + (dupRows ? ` · có thêm ${dupRows} bản ghi trùng trong cùng sheet (bấm “Xem thêm bản ghi”)` : "") + ".";
   result.hidden = false;
+  pwOnSearch(true, total);          // [bổ sung] xem chú thích ở nhánh "không tìm thấy"
   setStatus(scanStatus,
     `Đã tìm thấy ${total} kết quả từ ${sourceCount} nguồn. Mỗi thẻ là một sheet.`,
     "success"
@@ -1516,6 +1550,7 @@ async function startCameraScan(){
       lastScanned = code;
       stopCamera();                                              // dừng trước để không còn callback nào nữa
       barcodeInput.value = code;
+      pwOnCameraScan("live");                                    // [bổ sung] phân tích: camera đã đọc được một mã (không gửi nội dung mã)
       searchBarcode(code);
     };
 
@@ -1609,6 +1644,7 @@ async function decodeStill(r, sid){
   if (code) {
     lastScanned = code;
     barcodeInput.value = code;
+    pwOnCameraScan("frozen");   // [bổ sung] phân tích: đọc được mã từ ảnh đã khóa
     searchBarcode(code);        // searchBarcode tự cập nhật scanStatus; ảnh khóa vẫn được giữ
   } else {
     setStatus(scanStatus, "Đã khóa ảnh nhưng chưa đọc được mã. Hãy chọn “Quét tiếp”, căn mã rõ hơn rồi khóa lại; bạn cũng có thể nhập mã thủ công.", "error");
@@ -1794,6 +1830,7 @@ async function gsDownload(man, sheetsMeta, progress) {
 // Một lượt đồng bộ: tải đủ -> kiểm tra -> dựng chỉ mục -> LƯU (một giao dịch) -> mới công nhận phiên bản. Lỗi ở bước nào thì bản cũ giữ nguyên.
 async function gsSyncOnce() {
   const st = $("priceStatus");
+  const prevGs = gsData;           // [bổ sung] bản đang dùng trước lượt đồng bộ này, để biết có thật sự là phiên bản mới không
   setStatus(st, "Đang kiểm tra phiên bản mới nhất…");
   const man = await gsApiRetry({ action: "manifest" });
   if (!man.ok) throw new Error(man.error || "Máy chủ báo lỗi.");
@@ -1801,7 +1838,7 @@ async function gsSyncOnce() {
   if (man.mode === "multi") {
     gsCheckManifest(man);
     if (gsData && gsData.mode === "multi" && String(gsData.version) === String(man.version)) {
-      showPriceStatus(); setStatus(st, `Bạn đang dùng bản mới nhất (phiên bản ${man.version}).\n` + st.textContent, "success"); return;
+      showPriceStatus(); setStatus(st, `Bạn đang dùng bản mới nhất (phiên bản ${man.version}).\n` + st.textContent, "success"); pwOnPriceCurrent(); return;
     }
     const metas = [...man.sheets].sort((a, b) => (a.order || 0) - (b.order || 0));
     const raw = await gsDownload(man, metas, msg => setStatus(st, msg));
@@ -1825,6 +1862,7 @@ async function gsSyncOnce() {
     } catch (error) { throw new Error(`Đã tải đủ dữ liệu nhưng chưa lưu được vào thiết bị (${describeDbError(error)}). Giữ nguyên bản cũ.`); }
   } else note = "\nTrình duyệt này không lưu được dữ liệu: giá chỉ dùng trong phiên hiện tại.";
   gsData = next; showPriceStatus(); updateSearchAvailability(); announceGsReady();
+  pwOnPriceSynced(prevGs, next, !!ENV.features.indexedDB);     // [bổ sung] chỉ chạy SAU KHI đã tải đủ, kiểm tra, lưu và công nhận phiên bản (không ném lỗi)
   if (note) setStatus(st, st.textContent + note, "success");
 }
 async function syncPrices() {
@@ -1838,6 +1876,7 @@ async function syncPrices() {
       catch (e) { if (e.stale && attempt === 0) { setStatus($("priceStatus"), "Quản trị vừa đăng dữ liệu mới, đang lấy lại từ đầu…"); continue; } throw e; }
     }
   } catch (error) {
+    pwOnPriceError(error);          // [bổ sung] chỉ ghi nhận sự kiện phân tích; dữ liệu cũ giữ nguyên
     const msg = error.name === "AbortError" ? "Hết thời gian chờ máy chủ." : (GS_NETWORK_ERR.test(error.message || "") ? "Không kết nối được máy chủ giá (kiểm tra mạng)." : error.message);
     setStatus($("priceStatus"), `Không cập nhật được: ${msg}` + (gsReady() ? `\nVẫn tra cứu bằng bản đã lưu lúc ${fmtTime(gsData.syncedAt)} (phiên bản ${gsData.version}).` : ""), "error");
   } finally { gsSyncing = false; btn.disabled = false; }
@@ -2160,6 +2199,7 @@ function initAdmin(root) {
 // Mở rộng sau này: thêm một mục vào MENU_ITEMS và một mục tương ứng vào PANELS là đủ.
 const MENU_ITEMS = [
   { id: "guide",   label: "Hướng dẫn",                     panel: "guide" },
+  { id: "settings", label: "Cài đặt & thông báo",          panel: "settings" },
   { id: "ai",      label: "AI chuyển đổi file thông minh", panel: "ai" },
   { id: "admin",   label: "Quản trị giá",                  panel: "admin" },
   { id: "contact", label: "Liên hệ",                       panel: "contact" },
@@ -2273,6 +2313,7 @@ function renderGuidePanel(body) {
 }
 const PANELS = {
   guide: { title: "Hướng dẫn", render: renderGuidePanel },
+  settings: { title: "Cài đặt & thông báo", render(body) { pwRenderSettings(body); } },
   ai: { title: "AI chuyển đổi file thông minh", render(body) {
     // TODO: Phát triển AI chuyển đổi file thông minh.
     const b = document.createElement("div"); b.className = "badge-dev"; b.textContent = "ĐANG PHÁT TRIỂN";
@@ -2351,6 +2392,611 @@ function showEnvNotice() {
   }
   el.hidden = false;
 }
+// ===================== BỔ SUNG: GA4 · THÔNG BÁO GIÁ MỚI · TRÌNH DUYỆT NHÚNG · THÊM VÀO MÀN HÌNH CHÍNH =====================
+// Khối này chỉ BỔ SUNG. Code cũ chỉ gọi vào đây qua các hàm pw* (pwTrack, pwOnPriceSynced, pwOnPriceCurrent, pwOnPriceError,
+// pwOnSearch, pwOnCameraScan, pwOnExcelUpload); tất cả tự bọc try/catch nên lỗi ở đây không làm hỏng tra cứu, camera, Excel hay đồng bộ giá.
+// localStorage (khóa "pw.*") chỉ giữ các lựa chọn nhỏ: thông báo, đồng ý phân tích, đã hỏi trình duyệt nhúng/cài đặt, phiên bản giá đã báo.
+// Dữ liệu giá và Excel vẫn nằm hoàn toàn trong IndexedDB như cũ.
+const PW_CFG = Object.assign({ analyticsEnabled: true, ga4MeasurementId: "G-XXXXXXXXXX", requireAnalyticsConsent: true, recheckMinutes: 30, autoFirstSync: true },
+  (window.PW_CONFIG && typeof window.PW_CONFIG === "object") ? window.PW_CONFIG : {});
+const pwMem = new Map();          // dự phòng trong phiên khi localStorage bị chặn (chế độ riêng tư, trình duyệt nhúng)
+const pwLS = {
+  get(k) { try { const v = window.localStorage.getItem("pw." + k); if (v !== null) return v; } catch (e) {} return pwMem.has(k) ? pwMem.get(k) : null; },
+  set(k, v) { pwMem.set(k, String(v)); try { window.localStorage.setItem("pw." + k, String(v)); } catch (e) {} },
+  del(k) { pwMem.delete(k); try { window.localStorage.removeItem("pw." + k); } catch (e) {} }
+};
+const pwSessMem = new Map();      // như trên nhưng theo phiên (sessionStorage): dùng để chỉ hiện TỐI ĐA MỘT popup tự động mỗi phiên
+const pwSS = {
+  get(k) { try { const v = window.sessionStorage.getItem("pw." + k); if (v !== null) return v; } catch (e) {} return pwSessMem.has(k) ? pwSessMem.get(k) : null; },
+  set(k, v) { pwSessMem.set(k, String(v)); try { window.sessionStorage.setItem("pw." + k, String(v)); } catch (e) {} }
+};
+const pwSid = Math.random().toString(36).slice(2) + Date.now().toString(36);      // mã của lần mở trang này
+const pwEl = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const pwBtn = (label, cls, onClick) => { const b = pwEl("button", cls, label); b.type = "button"; b.addEventListener("click", onClick); return b; };
+let pwSeq = 0, pwEnv = null, pwInited = false, pwCamAt = 0;
+const pwSync = { source: "manual" };          // "auto" chỉ khi lượt đồng bộ do kiểm tra tự động khởi chạy
+const pwAuto = { busy: false, lastAt: 0 };
+
+// ---------- Nhận diện môi trường (dùng lại ENV.inAppUA và CAM_ENV, bổ sung tên ứng dụng) ----------
+function pwIsStandalone() {
+  return safeFeature(() => navigator.standalone === true) ||
+    safeFeature(() => window.matchMedia && (matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches || matchMedia("(display-mode: minimal-ui)").matches));
+}
+// reliable=true: nhận ra qua tên ứng dụng trong User Agent. reliable=false: chỉ suy đoán từ dấu hiệu WebView, nên lời nhắc dùng giọng "có vẻ".
+function pwDetectInApp() {
+  const ua = navigator.userAgent || "";
+  const known = [
+    ["Messenger", /FB_IAB\/MESSENGER|FBAN\/Messenger|MessengerForiOS|Orca-Android/i],
+    ["Facebook", /FBAN|FBAV|FB_IAB|FBIOS/i],
+    ["Instagram", /Instagram/i],
+    ["Zalo", /Zalo/i],
+    ["TikTok", /TikTok|musical_ly|BytedanceWebview|Bytedance/i],
+    ["LINE", /\bLine\//i],
+    ["WeChat", /MicroMessenger/i],
+    ["Snapchat", /Snapchat/i],
+    ["LinkedIn", /LinkedInApp/i],
+    ["Pinterest", /Pinterest\//i],
+    ["KakaoTalk", /KAKAOTALK/i]
+  ];
+  for (const [name, re] of known) if (re.test(ua)) return { isInApp: true, name, reliable: true };
+  if (ENV.inAppUA) return { isInApp: true, name: "", reliable: true };            // regex gốc của ENV khớp nhưng không rõ tên ứng dụng
+  if (pwIsStandalone()) return { isInApp: false, name: "", reliable: true };
+  if (CAM_ENV.isAndroid && /;\s?wv\)/.test(ua)) return { isInApp: true, name: "", reliable: false };   // dấu hiệu Android WebView
+  if (CAM_ENV.isIOS && !/Safari\//.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(ua)) return { isInApp: true, name: "", reliable: false };   // WKWebView thường không có "Safari/"
+  return { isInApp: false, name: "", reliable: true };
+}
+
+// ---------- Google Analytics 4 ----------
+// Chỉ tải gtag.js khi: đã có Measurement ID thật, không có tín hiệu "Không theo dõi", và người dùng đồng ý (nếu requireAnalyticsConsent).
+// Chỉ gửi các sự kiện trong PW_EVENTS với tham số số/boolean/chuỗi ngắn. Không bao giờ gửi mã vạch, dữ liệu sản phẩm, tên file hay bảng giá.
+const pwGa = { started: false, active: false, failed: false };
+const PW_EVENTS = new Set(["page_view", "barcode_search", "barcode_scan_camera", "excel_upload", "excel_restore", "price_sync", "price_update_detected", "install_prompt_shown", "install_prompt_accepted", "notification_enabled"]);
+function pwGaId() { const id = String(PW_CFG.ga4MeasurementId || "").trim(); return (/^G-[A-Z0-9]{6,}$/i.test(id) && !/^G-X+$/i.test(id)) ? id : ""; }
+function pwGaConfigured() { return !!(PW_CFG.analyticsEnabled && pwGaId()); }
+function pwPrivacySignal() { try { return navigator.globalPrivacyControl === true || navigator.doNotTrack === "1" || window.doNotTrack === "1" || navigator.msDoNotTrack === "1"; } catch (e) { return false; } }
+function pwGaConsent() { return pwLS.get("analytics"); }            // "granted" | "denied" | null (chưa chọn)
+function pwGaAllowed() {
+  if (!pwGaConfigured() || pwPrivacySignal()) return false;
+  const c = pwGaConsent();
+  return PW_CFG.requireAnalyticsConsent ? c === "granted" : c !== "denied";
+}
+function pwGaClearCookies() {                                          // khi người dùng rút lại đồng ý: xóa cookie _ga* của trang này
+  try {
+    const names = document.cookie.split(";").map(c => c.split("=")[0].trim()).filter(n => /^_ga(_|$)/.test(n));
+    const host = location.hostname, parts = host.split("."), domains = ["", host];
+    for (let i = 1; i < parts.length - 1; i++) domains.push("." + parts.slice(i).join("."));
+    names.forEach(n => domains.forEach(d => { document.cookie = n + "=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/" + (d ? "; domain=" + d : ""); }));
+  } catch (e) {}
+}
+function pwGaApply() {                                                 // đồng bộ GA4 với trạng thái cho phép hiện tại (gọi lại được nhiều lần)
+  try {
+    const id = pwGaId();
+    if (pwGaAllowed()) {
+      if (!pwGa.started) {
+        pwGa.started = true;
+        window["ga-disable-" + id] = false;
+        window.dataLayer = window.dataLayer || [];
+        if (typeof window.gtag !== "function") window.gtag = function () { window.dataLayer.push(arguments); };
+        window.gtag("consent", "default", { analytics_storage: "granted", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" });
+        window.gtag("js", new Date());
+        window.gtag("config", id, { send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false });
+        const s = document.createElement("script");
+        s.async = true; s.src = "https://www.googletagmanager.com/gtag/js?id=" + encodeURIComponent(id);
+        s.onerror = () => { pwGa.failed = true; pwGa.active = false; };   // bị chặn/lỗi mạng: ứng dụng vẫn chạy bình thường
+        document.head.appendChild(s);
+        pwGa.active = true;
+        pwTrack("page_view", { page_title: document.title, page_location: location.origin + location.pathname });   // bỏ query/hash khỏi địa chỉ
+      } else if (!pwGa.failed) {
+        window["ga-disable-" + id] = false;
+        window.gtag("consent", "update", { analytics_storage: "granted" });
+        pwGa.active = true;
+      }
+    } else if (pwGa.started) {
+      window["ga-disable-" + id] = true;
+      try { window.gtag("consent", "update", { analytics_storage: "denied" }); } catch (e) {}
+      pwGa.active = false;
+      pwGaClearCookies();
+    }
+  } catch (e) { pwGa.active = false; }
+}
+function pwTrack(name, params) {
+  try {
+    if (!pwGa.active || !PW_EVENTS.has(name) || typeof window.gtag !== "function") return;
+    const p = {};
+    if (params) Object.keys(params).forEach(k => {
+      const v = params[k];
+      if (typeof v === "boolean" || (typeof v === "number" && isFinite(v))) p[k] = v; else if (typeof v === "string") p[k] = v.slice(0, 100);
+    });
+    window.gtag("event", name, p);
+  } catch (e) {}
+}
+// session_start do chính GA4 tự ghi nhận (tên sự kiện dành riêng), nên không gửi thủ công.
+
+// ---------- Các hàm móc cho code cũ ----------
+function pwEngaged() { const s = pwLS.get("engagedSid"); return !!s && s !== pwSid; }     // đã tra cứu thành công ở MỘT LẦN MỞ TRƯỚC (không hỏi cài đặt ngay lần đầu)
+function pwOnSearch(found, total) {
+  if (found && !pwLS.get("engagedSid")) pwLS.set("engagedSid", pwSid);
+  const cam = Date.now() - pwCamAt < 3000; pwCamAt = 0;
+  pwTrack("barcode_search", { found: !!found, result_count: total | 0, method: cam ? "camera" : "manual" });
+}
+function pwOnCameraScan(mode) { pwCamAt = Date.now(); pwTrack("barcode_scan_camera", { mode }); }
+function pwOnExcelUpload(source) { pwTrack("excel_upload", { status: String(source && source.status || ""), sheet_count: (source && source.sheetCount) | 0 }); }
+function pwOnPriceCurrent() { pwTrack("price_sync", { result: "current", source: pwSync.source }); }
+function pwOnPriceError(error) {
+  try {
+    const m = String((error && error.message) || "");
+    pwTrack("price_sync", { result: "error", source: pwSync.source, reason: (error && error.name === "AbortError") ? "timeout" : (GS_NETWORK_ERR.test(m) ? "network" : "other") });
+  } catch (e) {}
+}
+// Gọi SAU KHI dữ liệu mới đã tải đủ, kiểm tra, dựng chỉ mục, lưu IndexedDB và được công nhận (gsData = next).
+function pwOnPriceSynced(prev, next, persisted) {
+  try {
+    const changed = !!prev && String(prev.version) !== String(next.version);      // lần đầu (prev rỗng) chỉ là thiết lập dữ liệu ban đầu: không báo
+    pwTrack("price_sync", { result: changed ? "updated" : (prev ? "same_version" : "initial"), source: pwSync.source });
+    if (persisted) pwAskPersistQuietly();                                         // dữ liệu đã lưu xong: nhờ trình duyệt giữ lâu dài
+    if (!changed) return;
+    pwTrack("price_update_detected", { source: pwSync.source });
+    if (!persisted) return;                                                       // chưa lưu được vào thiết bị: không báo là "đã cập nhật"
+    pwNotifyPriceUpdate(next);
+  } catch (e) {}
+}
+
+// Dùng lại requestPersistence() của code cũ để nhờ trình duyệt không dọn dữ liệu đã lưu. Bỏ qua Firefox vì ở đó lệnh này hiện hộp thoại hỏi người dùng;
+// Chrome/Safari thường tự quyết định mà không hỏi. Không ảnh hưởng gì nếu bị từ chối.
+function pwAskPersistQuietly() {
+  try { if (persistState !== "granted" && !/Firefox|FxiOS/i.test(navigator.userAgent || "")) requestPersistence(); } catch (e) {}
+}
+
+// ---------- Thông báo giá mới ----------
+// Tắt/bật lưu ở localStorage: pw.notifPage ("off" = tắt thông báo trong trang, mặc định bật) và pw.notifSys ("on" = dùng thông báo trình duyệt).
+// Thông báo hệ thống chỉ chạy khi trang đang mở (Notification API); KHÔNG có thông báo nền khi đã đóng trang (chưa có Push/Service Worker/backend).
+function pwNotifPref() { return { inPage: pwLS.get("notifPage") !== "off", system: pwLS.get("notifSys") === "on" }; }
+function pwPerm() { try { return (typeof Notification !== "undefined") ? Notification.permission : "unsupported"; } catch (e) { return "unsupported"; } }
+const pwNotifProbe = { v: null };
+// Trang có thể tạo thông báo hệ thống không? Android Chrome có Notification nhưng constructor ném TypeError (chỉ cho ServiceWorker), iOS Safari không có Notification.
+function pwSystemNotifSupported() {
+  if (pwNotifProbe.v !== null) return pwNotifProbe.v;
+  let ok = false, cache = true;
+  try {
+    if (typeof Notification === "undefined" || typeof Notification.requestPermission !== "function") ok = false;
+    else if (Notification.permission === "granted") { ok = true; cache = false; }     // không thử được mà không hiện thông báo thật; lỗi (nếu có) xử lý lúc hiển thị
+    else { try { const n = new Notification(" "); try { n.close(); } catch (e) {} ok = true; } catch (e) { ok = !(e && e.name === "TypeError"); } }   // chưa có quyền nên không hiện gì
+  } catch (e) { ok = false; }
+  if (cache) pwNotifProbe.v = ok;
+  return ok;
+}
+// Chỉ gọi từ thao tác bấm của người dùng (hộp kiểm trong Cài đặt). Không bao giờ tự xin quyền khi tải trang.
+async function pwEnableSystemNotif() {
+  if (!pwSystemNotifSupported()) { pwLS.set("notifSys", "off"); return "unsupported"; }
+  let perm = pwPerm();
+  if (perm === "default") {
+    perm = await new Promise(res => {
+      let done = false; const fin = p => { if (!done) { done = true; res(p); } };
+      try { const r = Notification.requestPermission(fin); if (r && typeof r.then === "function") r.then(fin, () => fin("default")); } catch (e) { fin("default"); }
+    });
+  }
+  if (perm === "granted") { pwLS.set("notifSys", "on"); pwTrack("notification_enabled", { mode: "system" }); return "granted"; }
+  pwLS.set("notifSys", "off");
+  return perm === "denied" ? "denied" : "dismissed";
+}
+function pwShowSystemNotif(title, body) {
+  try {
+    if (pwPerm() !== "granted") return false;
+    const n = new Notification(title, { body, tag: "pw-price-update" });
+    n.onclick = () => { try { window.focus(); n.close(); } catch (e) {} };
+    return true;
+  } catch (e) { return false; }                      // ví dụ Android Chrome: "Illegal constructor" -> dùng thông báo trong trang
+}
+function pwToast(title, detail) {
+  try {
+    let root = document.getElementById("pwToastRoot");
+    if (!root) { root = pwEl("div", "pw-toast-root"); root.id = "pwToastRoot"; root.setAttribute("aria-live", "polite"); document.body.appendChild(root); }
+    const t = pwEl("div", "pw-toast"); t.setAttribute("role", "status");
+    const body = pwEl("div", "pw-toast-body"); body.append(pwEl("strong", "", title));
+    if (detail) body.append(pwEl("span", "", detail));
+    const x = pwBtn("✕", "pw-toast-x", () => { clearTimeout(pwToastTimer); t.remove(); }); x.setAttribute("aria-label", "Đóng thông báo");
+    t.append(body, x); root.replaceChildren(t);
+    clearTimeout(pwToastTimer); pwToastTimer = setTimeout(() => { try { t.remove(); } catch (e) {} }, 10000);
+  } catch (e) {}
+}
+function pwNotifyPriceUpdate(next) {
+  const v = String(next.version);
+  if (pwLS.get("lastNotifiedVersion") === v) return;                              // không báo trùng cùng một phiên bản
+  pwLS.set("lastNotifiedVersion", v);
+  const pref = pwNotifPref();
+  if (!pref.inPage && !pref.system) return;                                       // người dùng đã tắt thông báo
+  const rows = next.sheets.reduce((n, s) => n + s.rows.length, 0);
+  const detail = next.mode === "multi" ? `Bản mới: ${next.sheets.length} sheet · ${rows.toLocaleString("vi-VN")} dòng.` : `Bản mới: ${rows.toLocaleString("vi-VN")} dòng.`;
+  if (pref.system && pwShowSystemNotif("Barcode Scanner", "Đã có bảng giá mới. Dữ liệu giá đã được cập nhật. " + detail)) return;
+  pwToast("Đã có bảng giá mới", "Dữ liệu giá đã được cập nhật. " + detail);
+}
+
+// ---------- Tự động kiểm tra giá mới ----------
+// Dùng lại gsApi (xem phiên bản) và syncPrices/gsSyncOnce (tải, kiểm tra, lưu). Chỉ chạy khi thiết bị đã từng đồng bộ giá (gsData có sẵn) và máy chủ ở chế độ nhiều sheet,
+// vì chỉ chế độ này có "version" trong manifest để so sánh nhẹ; chế độ một bảng (cũ) bắt buộc tải cả bảng nên vẫn dùng nút bấm tay.
+async function pwAutoCheck() {
+  if (pwAuto.busy || gsSyncing || !PRICE_API) return;
+  pwAuto.busy = true;
+  try {
+    for (let i = 0; i < 30 && restoring; i++) await new Promise(r => setTimeout(r, 500));   // đợi khôi phục Excel xong (tối đa ~15 giây), tránh chồng việc nặng
+    await gsLoadRun;
+    if (gsSyncing || navigator.onLine === false) return;
+    if (!gsData) { await pwFirstSync(); return; }                                 // chưa có bảng giá trên thiết bị này
+    pwAuto.lastAt = Date.now();
+    const man = await gsApi({ action: "manifest" }, 20000);                       // một lần gọi nhẹ, không thử lại: lỗi mạng thì bỏ qua im lặng
+    if (!man || man.ok !== true || man.version == null) return;
+    const serverMulti = man.mode === "multi", localMulti = gsData.mode === "multi";
+    if (!serverMulti && !localMulti) return;                                      // chế độ một bảng: không so sánh nhẹ được
+    if (serverMulti === localMulti && String(man.version) === String(gsData.version)) { pwTrack("price_sync", { result: "current", source: "auto" }); return; }   // không đổi: im lặng
+    pwSync.source = "auto";
+    await syncPrices();                                                           // cơ chế sẵn có: có khóa chống chạy chồng, giữ bản cũ nếu lỗi
+  } catch (e) { /* mất mạng/API lỗi: im lặng, giữ nguyên dữ liệu cũ */ }
+  finally { pwSync.source = "manual"; pwAuto.busy = false; }
+}
+// Thiết bị CHƯA có bảng giá (lần đầu dùng, hoặc bản trên Màn hình chính của iPhone vốn có bộ nhớ riêng): tự tải MỘT lần để người dùng khỏi phải bấm nút.
+// Chỉ chạy khi: autoFirstSync bật; lưu được vào IndexedDB (nếu không, mỗi lần mở lại phải tải cả bảng); không phải trình duyệt nhúng; không bật "Tiết kiệm dữ liệu";
+// chưa có file Excel dùng được (người chỉ dùng Excel không bị thêm nguồn ngoài ý muốn); và lần thử trước (nếu lỗi) đã cách đây hơn 6 giờ.
+// Dùng lại syncPrices() nên có khóa chống chạy chồng; lần đầu không phát thông báo "có giá mới" (xử lý ở pwOnPriceSynced).
+async function pwFirstSync() {
+  if (!PW_CFG.autoFirstSync || !ENV.features.indexedDB || (pwEnv && pwEnv.isInApp)) return;
+  if (safeFeature(() => navigator.connection && navigator.connection.saveData)) return;
+  if (dataSources.some(s => s.status === "ready")) return;
+  const last = Number(pwLS.get("firstSyncFailAt")) || 0;
+  if (last && Date.now() - last < 6 * 3600e3) return;
+  pwAuto.lastAt = Date.now();
+  pwSync.source = "auto";
+  await syncPrices();
+  if (gsData) pwLS.del("firstSyncFailAt"); else pwLS.set("firstSyncFailAt", Date.now());
+}
+function pwScheduleAutoCheck() { if (PRICE_API) setTimeout(() => { pwAutoCheck(); }, 2500); }
+function pwOnVisible() {
+  try {
+    const mins = Number(PW_CFG.recheckMinutes) || 0;
+    if (!document.hidden && mins > 0 && pwAuto.lastAt && Date.now() - pwAuto.lastAt > mins * 60000) pwAutoCheck();
+  } catch (e) {}
+}
+
+// ---------- Cài đặt ứng dụng (thêm vào Màn hình chính) ----------
+// Không có manifest/service worker nên KHÔNG hứa PWA đầy đủ: chỉ dùng sự kiện beforeinstallprompt nếu trình duyệt tự phát ra, còn lại là hướng dẫn thủ công.
+const pwInst = { deferred: null, installed: false };
+function pwInstState() { try { return JSON.parse(pwLS.get("install") || "{}") || {}; } catch (e) { return {}; } }
+function pwInstSave(s) { pwLS.set("install", JSON.stringify(s)); }
+function pwInstMarkDone(how) {                                                 // nhớ vĩnh viễn: đã thêm/cài rồi, không hỏi lại
+  try { const s = pwInstState(); if (s.done) return; s.done = true; s.how = how; s.doneAt = Date.now(); pwInstSave(s); } catch (e) {}
+}
+// Chỉ ĐANG CHẠY như ứng dụng độc lập mới là bằng chứng chắc chắn. Lối tắt tạo từ trình duyệt (không có manifest) vẫn mở thành tab thường nên không nhận diện được;
+// khi đó chỉ hỏi người dùng đúng một lần. Android: trình duyệt và ứng dụng cùng bộ nhớ nên một lần nhận diện là tab thường cũng biết; iPhone: bộ nhớ riêng nên bản Màn hình chính tự nhận diện, còn Safari thì hỏi một lần.
+function pwInstDetect() {
+  try {
+    const running = safeFeature(() => navigator.standalone === true) || safeFeature(() => window.matchMedia && matchMedia("(display-mode: standalone)").matches);
+    if (running) pwInstMarkDone("standalone");
+    else if (String(document.referrer || "").indexOf("android-app://") === 0) pwInstMarkDone("app");
+  } catch (e) {}
+}
+// Không tự hỏi nữa khi: đã cài/đã báo đã thêm, đã xem hướng dẫn, đã tự hiện 2 lần, hoặc đang trong 14 ngày sau khi bấm "Để sau".
+function pwInstSnoozed() { const s = pwInstState(); return !!s.done || !!s.guided || (s.shown | 0) >= 2 || (!!s.snoozeAt && Date.now() - s.snoozeAt < 14 * 864e5); }
+function pwInstallMode() {                                                     // "native" | "ios" | "manual" | null (không có cơ chế phù hợp)
+  if (pwInst.installed || pwIsStandalone() || (pwEnv && pwEnv.isInApp)) return null;
+  if (pwInst.deferred) return "native";
+  const ua = navigator.userAgent || "";
+  if (CAM_ENV.isIOS) return (/Safari\//.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(ua)) ? "ios" : null;
+  if (CAM_ENV.isAndroid) return "manual";
+  return null;
+}
+function pwOnBeforeInstall(e) {
+  try {
+    if (pwInst.installed || pwIsStandalone() || (pwEnv && pwEnv.isInApp) || pwInstState().done) return;   // không dùng thì để trình duyệt tự xử lý
+    e.preventDefault(); pwInst.deferred = e;                                   // lưu sự kiện thật để gọi khi người dùng bấm "Cài đặt"
+  } catch (er) {}
+}
+function pwOnInstalled() {
+  try {
+    pwInst.installed = true; pwInst.deferred = null;
+    pwInstMarkDone("installed");
+    if (pwCur && pwCur.id === "install") pwCur.api.close("installed");
+    pwSyncControls();
+  } catch (e) {}
+}
+
+// ---------- Hàng đợi popup: tại một thời điểm chỉ hiện MỘT thẻ; ẩn tạm khi camera/menu/panel đang dùng ----------
+let pwCur = null, pwTimer = null, pwToastTimer = null;
+const pwQueue = [];
+function pwRoot() {
+  let r = document.getElementById("pwPopupRoot");
+  if (!r) { r = pwEl("div", "pw-popup-root"); r.id = "pwPopupRoot"; document.body.appendChild(r); }
+  return r;
+}
+function pwMakeCard(icon, title, closeLabel, onClose) {
+  const card = pwEl("section", "pw-card"); card.setAttribute("role", "dialog"); card.setAttribute("aria-modal", "false");
+  const tid = "pwTitle" + (++pwSeq); card.setAttribute("aria-labelledby", tid);
+  const x = pwBtn("✕", "pw-x", onClose); x.setAttribute("aria-label", closeLabel);
+  const head = pwEl("div", "pw-head"), ic = pwEl("span", "pw-ico", icon), h = pwEl("h2", "pw-title", title);
+  ic.setAttribute("aria-hidden", "true"); h.id = tid;
+  head.append(ic, h); card.append(x, head);
+  return card;
+}
+async function pwCopy(text) {
+  try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); return true; } } catch (e) {}
+  try {
+    const ta = document.createElement("textarea"); ta.value = text; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;top:0;left:0;opacity:0;font-size:16px";
+    document.body.appendChild(ta); ta.focus(); ta.select(); ta.setSelectionRange(0, text.length);
+    const ok = !!(document.execCommand && document.execCommand("copy")); ta.remove(); return ok;
+  } catch (e) { return false; }
+}
+// Android: thử mở Chrome bằng intent. Không biết được có mở thành công hay không, nên không bao giờ tuyên bố "đã mở".
+function pwOpenChromeIntent() {
+  try {
+    const u = new URL(location.href), scheme = u.protocol.replace(":", "");
+    if (scheme !== "http" && scheme !== "https") return;
+    location.href = "intent://" + u.host + u.pathname + u.search + "#Intent;scheme=" + scheme + ";package=com.android.chrome;S.browser_fallback_url=" + encodeURIComponent(location.href) + ";end";
+  } catch (e) {}
+}
+function pwBuildInApp(api) {
+  const name = pwEnv.name;
+  const title = name ? `Bạn đang mở trong ${name}` : (pwEnv.reliable ? "Bạn đang mở trong trình duyệt của ứng dụng khác" : "Có vẻ bạn đang mở trong trình duyệt của ứng dụng khác");
+  const card = pwMakeCard("🌐", title, "Đóng và tiếp tục sử dụng", () => api.close("continue"));
+  card.append(pwEl("p", "pw-text", "Trình duyệt tích hợp trong ứng dụng có thể hạn chế camera quét mã vạch và việc lưu dữ liệu Excel trên thiết bị. Để dùng đầy đủ, hãy mở trang bằng Chrome hoặc Safari."));
+  const url = location.href, guide = pwEl("div", "pw-guide"); guide.hidden = true;
+  const steps = pwEl("ol", "pw-steps");
+  (CAM_ENV.isIOS
+    ? ["Bấm biểu tượng ⋯ hoặc nút chia sẻ ở góc màn hình ứng dụng.", "Chọn “Mở bằng Safari” (hoặc “Open in Safari / Open in browser”).", "Nếu không thấy mục đó: sao chép liên kết bên dưới rồi dán vào Safari."]
+    : ["Bấm biểu tượng ⋮ hoặc ⋯ ở góc trên của ứng dụng.", "Chọn “Mở bằng trình duyệt” (hoặc “Open in Chrome / Open in browser”).", "Nếu không thấy mục đó: sao chép liên kết bên dưới rồi dán vào Chrome."]
+  ).forEach(t => steps.append(pwEl("li", "", t)));
+  const input = pwEl("input", "pw-url"); input.type = "text"; input.readOnly = true; input.value = url; input.setAttribute("aria-label", "Liên kết của trang");
+  input.addEventListener("focus", () => { try { input.select(); } catch (e) {} });
+  const note = pwEl("div", "status"); note.style.marginTop = "10px"; note.setAttribute("aria-live", "polite");
+  const copy = pwBtn("Sao chép liên kết", "light btn-sm", async () => {
+    const ok = await pwCopy(url);
+    setStatus(note, ok ? "Đã sao chép liên kết. Hãy dán vào thanh địa chỉ của Chrome hoặc Safari." : "Chưa sao chép tự động được. Hãy bấm giữ vào ô liên kết rồi chọn Sao chép.", ok ? "success" : "error");
+  });
+  copy.style.cssText = "width:100%;margin-top:10px";
+  guide.append(steps, input, copy, note);
+  const open = pwBtn("Mở bằng trình duyệt ngoài", "primary", () => {
+    guide.hidden = false;
+    if (CAM_ENV.isAndroid) { setStatus(note, "Đang thử mở bằng Chrome. Nếu màn hình không thay đổi, hãy làm theo hướng dẫn hoặc sao chép liên kết.", "warn"); pwOpenChromeIntent(); }
+    else setStatus(note, "Trang web không thể tự mở Safari hay Chrome từ trong ứng dụng này. Hãy làm theo hướng dẫn hoặc sao chép liên kết.", "warn");
+  });
+  const later = pwBtn("Tiếp tục sử dụng", "light", () => api.close("continue"));
+  const actions = pwEl("div", "pw-actions"); actions.append(open, later);
+  card.append(actions, guide);
+  return card;
+}
+function pwBuildConsent(api) {
+  const card = pwMakeCard("📊", "Cho phép thống kê ẩn danh?", "Từ chối và đóng", () => api.close("dismiss"));
+  card.append(pwEl("p", "pw-text", "Giúp chúng tôi biết những tính năng nào được dùng để cải thiện ứng dụng. Chúng tôi không gửi mã vạch, dữ liệu sản phẩm, file Excel hay nội dung bảng giá. Bạn có thể đổi ý bất cứ lúc nào trong Cài đặt."));
+  const actions = pwEl("div", "pw-actions");
+  actions.append(
+    pwBtn("Đồng ý", "primary", () => { pwLS.set("analytics", "granted"); pwGaApply(); pwSyncControls(); api.close("accept"); }),
+    pwBtn("Từ chối", "light", () => { pwLS.set("analytics", "denied"); pwGaApply(); pwSyncControls(); api.close("decline"); }));
+  card.append(actions);
+  return card;
+}
+function pwBuildInstall(api) {
+  const mode = pwInstallMode(); if (!mode) return null;
+  const platform = CAM_ENV.isIOS ? "ios" : CAM_ENV.isAndroid ? "android" : "desktop", native = mode === "native";
+  const card = pwMakeCard("📲", native ? "Cài đặt ứng dụng" : "Thêm vào Màn hình chính?", "Để sau", () => api.close("dismiss"));
+  card.append(pwEl("p", "pw-text", (native ? "Cài đặt để mở nhanh như một ứng dụng." : "Mở nhanh như ứng dụng, chỉ cần làm một lần.")
+    + (mode === "ios" ? " Trên iPhone còn giúp Safari giữ dữ liệu đã lưu lâu hơn." : "")));
+  let guide = null;
+  if (!native) {
+    guide = pwEl("div", "pw-guide"); guide.hidden = true;
+    const steps = pwEl("ol", "pw-steps");
+    (mode === "ios"
+      ? ["Bấm nút Chia sẻ (hình vuông có mũi tên lên) trên thanh công cụ của Safari.", "Kéo xuống và chọn “Thêm vào MH chính” (Add to Home Screen).", "Bấm “Thêm”."]
+      : ["Mở menu ⋮ của trình duyệt.", "Chọn “Thêm vào màn hình chính” (hoặc “Cài đặt ứng dụng” nếu có).", "Xác nhận để thêm."]
+    ).forEach(t => steps.append(pwEl("li", "", t)));
+    guide.append(steps);
+    if (CAM_ENV.isIOS) guide.append(pwEl("p", "pw-text", "Bản trên Màn hình chính có bộ nhớ riêng." + ((PW_CFG.autoFirstSync && PRICE_API) ? " Bảng giá sẽ tự tải lại ở lần mở đầu tiên; file Excel cá nhân (nếu có) cần chọn lại một lần." : " Bảng giá và file Excel cần tải lại một lần.")));
+    card.append(guide);
+  }
+  const main = pwEl("div", "pw-actions"), sub = pwEl("div", "pw-actions");
+  let opened = false;
+  if (native) main.append(pwBtn("Cài đặt", "primary", async () => {
+    const ev = pwInst.deferred; pwInst.deferred = null;                          // sự kiện chỉ dùng được một lần
+    if (!ev || typeof ev.prompt !== "function") { api.close("dismiss"); return; }
+    try {
+      await ev.prompt();
+      const choice = await ev.userChoice;
+      if (choice && choice.outcome === "accepted") {
+        pwInstMarkDone("native");
+        pwTrack("install_prompt_accepted", { mode: "native", platform });
+        api.close("accept");
+      } else api.close("dismiss");
+    } catch (e) { api.close("dismiss"); }
+  }));
+  else {
+    const primary = pwBtn("Xem hướng dẫn", "primary", () => {
+      if (!opened) { opened = true; api.keep = true; guide.hidden = false; primary.textContent = "Đã hiểu"; return; }   // bấm lần 1: mở hướng dẫn ngay trong thẻ này (không thêm popup); đang đọc thì không tự đóng
+      api.close("guided");                                                        // đã xem hướng dẫn: không tự hỏi lại nữa
+    });
+    main.append(primary);
+  }
+  sub.append(pwBtn("Đã thêm rồi", "light", () => api.close("user")), pwBtn("Để sau", "light", () => api.close("dismiss")));
+  card.append(main, sub);
+  sub.style.marginTop = "8px";
+  api.info = { mode, platform };
+  return card;
+}
+function pwItemInApp(force) {
+  return { id: "inapp", priority: 1, force: !!force,
+    canShow: () => !!(pwEnv && pwEnv.isInApp) && (force || !pwLS.get("inapp")),
+    build: pwBuildInApp,
+    onClose: reason => { if (!force) pwLS.set("inapp", reason === "continue" ? "continue" : "closed"); } };      // nhớ lựa chọn để không hỏi lại
+}
+function pwItemConsent() {
+  return { id: "consent", priority: 2, noEsc: true,
+    canShow: () => pwGaConfigured() && !pwPrivacySignal() && pwGaConsent() === null,
+    build: pwBuildConsent,
+    onClose: reason => { if (reason === "dismiss" && pwGaConsent() === null) { pwLS.set("analytics", "denied"); pwGaApply(); pwSyncControls(); } } };   // đóng bằng ✕ = không đồng ý
+}
+// Popup cài đặt chỉ tự hiện khi: chưa nhận diện/được báo là đã cài, chưa xem hướng dẫn, chưa hiện quá 2 lần, hết thời gian "Để sau" (14 ngày),
+// và người dùng đã thật sự dùng ứng dụng (đã tra cứu thành công ở một lần mở trước). force=true: người dùng chủ động mở từ Cài đặt.
+function pwItemInstall(force) {
+  return { id: "install", priority: 3, force: !!force, autoCloseMs: force ? 0 : 20000,
+    canShow: () => (force || (!pwInstSnoozed() && pwEngaged())) && pwInstallMode() !== null,
+    build: pwBuildInstall,
+    onShow: api => { if (!force) { const s = pwInstState(); s.shown = (s.shown | 0) + 1; pwInstSave(s); } pwTrack("install_prompt_shown", api.info || {}); },
+    onClose: reason => {
+      if (reason === "user") pwInstMarkDone("user");                              // người dùng báo đã thêm rồi: nhớ vĩnh viễn
+      else if (reason === "guided") { const s = pwInstState(); s.guided = true; pwInstSave(s); }
+      else if (reason === "dismiss" && !force) { const s = pwInstState(); s.snoozeAt = Date.now(); pwInstSave(s); }
+    } };
+}
+function pwEnqueue(item) {
+  try {
+    if ((pwCur && pwCur.id === item.id) || pwQueue.some(q => q.id === item.id)) return;
+    pwQueue.push(item); pwQueue.sort((a, b) => a.priority - b.priority);
+    if (!pwTimer) pwTimer = setInterval(pwTick, 1200);
+    pwTick();
+  } catch (e) {}
+}
+function pwOpen(item) {
+  const api = { info: null, close: reason => { if (pwCur && pwCur.api === api) pwClose(reason); } };
+  const el = item.build(api);
+  if (!el) return false;
+  pwCur = { id: item.id, item, el, api, vis: 0, t: performance.now() };
+  if (!item.force) pwSS.set("popup", "1");                                        // popup tự động: mỗi phiên chỉ một (hướng dẫn do người dùng tự mở thì không tính)
+  pwRoot().replaceChildren(el);
+  try { item.onShow && item.onShow(api); } catch (e) {}
+  return true;
+}
+function pwClose(reason) {
+  const c = pwCur; if (!c) return;
+  pwCur = null;
+  try { c.el.remove(); } catch (e) {}
+  try { c.item.onClose && c.item.onClose(reason); } catch (e) {}
+}
+function pwTick() {
+  try {
+    const busyUi = camState !== "idle" || panelRoot.classList.contains("open") || isMenuOpen();      // đang quét/đang mở menu: không che
+    if (pwCur) {
+      const c = pwCur, typing = document.activeElement === barcodeInput, now = performance.now(), dt = now - c.t; c.t = now;
+      c.el.hidden = busyUi || typing;                                             // đang quét hoặc đang gõ mã: ẩn thẻ để không che thao tác
+      if (!c.el.hidden && !document.hidden) c.vis += Math.min(dt, 2000);          // chỉ tính thời gian thẻ THỰC SỰ đang hiện
+      if (c.item.autoCloseMs && !c.api.keep && c.vis >= c.item.autoCloseMs) c.api.close("dismiss");   // bị phớt lờ: tự đóng (tính như "Để sau")
+      return;
+    }
+    if (!pwQueue.length) { clearInterval(pwTimer); pwTimer = null; return; }
+    if (busyUi || document.hidden || document.activeElement === barcodeInput) return;               // đang gõ mã: bàn phím đã che bớt màn hình
+    while (pwQueue.length) {
+      const i = pwQueue.findIndex(q => q.force || pwSS.get("popup") !== "1");
+      if (i < 0) { pwQueue.length = 0; break; }                                   // phiên này đã hiện một popup: bỏ phần còn lại, lần mở sau mới xét lại
+      const item = pwQueue.splice(i, 1)[0];
+      let ok = false; try { ok = item.canShow(); } catch (e) {}
+      if (ok && pwOpen(item)) return;
+    }
+    if (!pwQueue.length) { clearInterval(pwTimer); pwTimer = null; }
+  } catch (e) {}
+}
+function pwOnKey(e) {
+  try {
+    if (e.key !== "Escape" || e.defaultPrevented || !pwCur || pwCur.el.hidden || pwCur.item.noEsc) return;
+    if (panelRoot.classList.contains("open") || isMenuOpen()) return;
+    pwCur.api.close(pwCur.id === "inapp" ? "continue" : "dismiss");
+  } catch (er) {}
+}
+
+// ---------- Panel "Cài đặt & thông báo" ----------
+const pwRefs = {};
+function pwSyncControls() {
+  try {
+    const r = pwRefs;
+    if (pwCur && pwCur.id === "consent" && pwGaConsent() !== null) pwCur.api.close("decided");
+    if (!r.hint) return;                                                         // panel chưa được mở lần nào
+    const pref = pwNotifPref(), supported = pwSystemNotifSupported(), perm = pwPerm();
+    r.inPage.cb.checked = pref.inPage;
+    r.sys.l.hidden = !supported;
+    r.sys.cb.checked = supported && pref.system && perm === "granted";
+    const lines = [];
+    if (!supported) lines.push("Trình duyệt này không cho trang web đang mở gửi thông báo hệ thống, nên chỉ dùng thông báo trong trang.");
+    else if (perm === "denied") lines.push("Quyền thông báo của trình duyệt đang bị từ chối nên ứng dụng dùng thông báo trong trang. Muốn bật lại, hãy cấp quyền trong cài đặt trang web của trình duyệt.");
+    else if (r.sys.cb.checked) lines.push("Đang dùng thông báo của trình duyệt khi trang web đang mở.");
+    lines.push("Khi đã đóng trang, ứng dụng không thể gửi thông báo nền (chưa có Push/Service Worker).");
+    setStatus(r.hint, lines.join("\n"));
+    if (r.ga) {
+      const blocked = pwPrivacySignal();
+      r.ga.cb.checked = pwGaAllowed(); r.ga.cb.disabled = blocked;
+      setStatus(r.gaNote, blocked ? "Trình duyệt của bạn đang bật tín hiệu “Không theo dõi”, nên thống kê luôn tắt." : "");
+    }
+    if (r.instText) {
+      const mode = pwInstallMode(), st = pwInstState(), running = pwIsStandalone();
+      let text;
+      if (running) text = "Bạn đang mở ứng dụng từ Màn hình chính. Ứng dụng sẽ không nhắc cài đặt nữa.";
+      else if (st.how === "installed" || st.how === "native" || st.how === "app") text = "Ứng dụng đã được cài đặt. Sẽ không nhắc nữa.";
+      else if (st.done) text = "Bạn đã báo là đã thêm vào Màn hình chính. Sẽ không nhắc nữa.";
+      else if (mode === "native") text = "Trình duyệt cho phép cài đặt ứng dụng này.";
+      else if (mode) text = "Xem cách thêm lối tắt của trang này vào Màn hình chính." + ((st.guided || (st.shown | 0) >= 2) ? " Ứng dụng sẽ không tự nhắc thêm." : "");
+      else text = "Trình duyệt này chưa có cách thêm vào Màn hình chính mà trang web có thể hướng dẫn.";
+      r.instText.textContent = text;
+      r.instBtn.hidden = !mode || running;
+      r.instDone.hidden = !mode || running || !!st.done;
+    }
+  } catch (e) {}
+}
+function pwRenderSettings(body) {
+  const grid = pwEl("div", "adm-grid");
+  const opt = label => { const l = pwEl("label", "pw-opt"), cb = document.createElement("input"); cb.type = "checkbox"; l.append(cb, pwEl("span", "", label)); return { l, cb }; };
+  // 1) Thông báo giá mới
+  const s1 = pwEl("section", "adm-sec");
+  s1.append(pwEl("h3", "", "Thông báo khi có bảng giá mới"), pwEl("p", "", "Ứng dụng tự kiểm tra bảng giá mới khi bạn mở trang. Chỉ báo khi dữ liệu mới đã tải, kiểm tra và lưu xong."));
+  const inPage = opt("Báo trong trang khi có bảng giá mới"), sys = opt("Dùng thông báo của trình duyệt (khi trang đang mở)");
+  const hint = pwEl("div", "status"); hint.style.marginTop = "10px"; hint.setAttribute("aria-live", "polite");
+  s1.append(inPage.l, sys.l, hint);
+  inPage.cb.addEventListener("change", () => {
+    pwLS.set("notifPage", inPage.cb.checked ? "on" : "off");
+    if (inPage.cb.checked) pwTrack("notification_enabled", { mode: "in_page" });
+    pwSyncControls();
+  });
+  sys.cb.addEventListener("change", async () => {
+    if (sys.cb.checked) { sys.cb.disabled = true; try { await pwEnableSystemNotif(); } finally { sys.cb.disabled = false; pwSyncControls(); } }     // xin quyền chỉ ở đây, sau khi người dùng chủ động bật
+    else { pwLS.set("notifSys", "off"); pwSyncControls(); }
+  });
+  Object.assign(pwRefs, { inPage, sys, hint });
+  grid.append(s1);
+  // 2) Thống kê ẩn danh (chỉ khi đã cấu hình GA4 thật)
+  if (pwGaConfigured()) {
+    const s2 = pwEl("section", "adm-sec");
+    s2.append(pwEl("h3", "", "Thống kê ẩn danh"), pwEl("p", "", "Giúp cải thiện ứng dụng. Không gửi mã vạch, dữ liệu sản phẩm, file Excel hay nội dung bảng giá."));
+    const ga = opt("Cho phép thống kê ẩn danh (Google Analytics)"), gaNote = pwEl("div", "status"); gaNote.style.marginTop = "10px";
+    ga.cb.addEventListener("change", () => { pwLS.set("analytics", ga.cb.checked ? "granted" : "denied"); pwGaApply(); pwSyncControls(); });
+    s2.append(ga.l, gaNote); Object.assign(pwRefs, { ga, gaNote }); grid.append(s2);
+  }
+  // 3) Thêm vào Màn hình chính
+  const s3 = pwEl("section", "adm-sec"), instText = pwEl("p", "");
+  const instBtn = pwBtn("Xem hướng dẫn", "light", () => { closePanel(); pwEnqueue(pwItemInstall(true)); });
+  const instDone = pwBtn("Tôi đã thêm rồi, không nhắc nữa", "light", () => { pwInstMarkDone("user"); pwSyncControls(); });
+  instDone.style.marginTop = "8px";
+  s3.append(pwEl("h3", "", "Thêm vào Màn hình chính"), instText, instBtn, instDone); Object.assign(pwRefs, { instText, instBtn, instDone }); grid.append(s3);
+  // 4) Đang mở trong trình duyệt nhúng
+  if (pwEnv && pwEnv.isInApp) {
+    const s4 = pwEl("section", "adm-sec");
+    s4.append(pwEl("h3", "", "Trình duyệt hiện tại"), pwEl("p", "", "Trang đang mở trong trình duyệt của một ứng dụng khác, có thể hạn chế camera và việc lưu dữ liệu."),
+      pwBtn("Hướng dẫn mở bằng trình duyệt ngoài", "light", () => { closePanel(); pwEnqueue(pwItemInApp(true)); }));
+    grid.append(s4);
+  }
+  body.append(grid);
+  pwSyncControls();
+}
+
+function pwInit() {
+  if (pwInited) return; pwInited = true;
+  try { pwEnv = pwDetectInApp(); } catch (e) { pwEnv = { isInApp: false, name: "", reliable: true }; }
+  pwInstDetect();                                                                 // đang chạy từ Màn hình chính thì ghi nhớ ngay: không bao giờ hỏi cài đặt
+  // beforeinstallprompt có thể phát sớm: phải đăng ký ngay lúc chạy script (một lần duy nhất nhờ pwInited).
+  try { window.addEventListener("beforeinstallprompt", pwOnBeforeInstall); window.addEventListener("appinstalled", pwOnInstalled); } catch (e) {}
+  try { const b = $("pwOpenSettings"); if (b) b.addEventListener("click", () => openPanel("settings", b)); } catch (e) {}
+  try { document.addEventListener("keydown", pwOnKey); document.addEventListener("visibilitychange", pwOnVisible); } catch (e) {}
+  try { barcodeInput.addEventListener("focus", pwTick); barcodeInput.addEventListener("blur", pwTick); } catch (e) {}   // gõ mã: ẩn thẻ ngay, gõ xong: hiện lại
+  afterPaint(() => {                                                              // giao diện hiện trước; việc bổ sung chạy sau, không chặn ứng dụng
+    try { pwGaApply(); } catch (e) {}
+    try {
+      if (pwEnv.isInApp && !pwLS.get("inapp")) setTimeout(() => pwEnqueue(pwItemInApp(false)), 800);
+      if (pwGaConfigured() && PW_CFG.requireAnalyticsConsent && !pwPrivacySignal() && pwGaConsent() === null) setTimeout(() => pwEnqueue(pwItemConsent()), 2500);
+      setTimeout(() => { if (pwEngaged() && !pwInstSnoozed()) pwEnqueue(pwItemInstall(false)); }, 6000);   // chỉ với người đã dùng thật; mỗi phiên tối đa một popup tự động
+    } catch (e) {}
+    try { pwScheduleAutoCheck(); } catch (e) {}
+  });
+}
 // ===================== KHỞI ĐỘNG =====================
 buildMenu(); showEnvNotice();
 $("fileLabel").addEventListener("pointerdown", () => { loadLib("xlsx").catch(() => {}); }, { passive: true });          // người dùng sắp chọn file: nạp trước thư viện Excel
@@ -2359,6 +3005,7 @@ $("startCamera").addEventListener("pointerdown", () => { if (!$("startCamera").d
 if (ENV.features.indexedDB) { restoring = true; document.body.classList.add("restoring"); fileInput.disabled = true; }
 $("adminLink").addEventListener("click", e => { e.preventDefault(); openPanel("admin", $("adminLink")); });
 afterPaint(() => { restoreSavedFiles(); gsLoadRun = loadGs(); });                       // giao diện hiện trước, khôi phục dữ liệu chạy sau
+try { pwInit(); } catch (error) { console.warn("Không khởi tạo được phần bổ sung:", error); }   // [bổ sung] GA4, thông báo giá, popup; lỗi ở đây không ảnh hưởng ứng dụng
 })();
 </script>
 </body>
