@@ -3,7 +3,16 @@ const ZX='https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/umd/zxing-browser.mi
 const LABEL={pending:'Chờ gửi',sending:'Đang gửi',accepted:'Máy chủ đã nhận',synced:'Đã vào Google Sheets',failed:'Đồng bộ thất bại',held:'Chờ quản lý duyệt',rejected:'Bị từ chối'};
 let db,live=false,syncing=false,again=false,last={code:'',seen:0};
 const me=()=>({token:localStorage.getItem('kk_token'),name:localStorage.getItem('kk_name'),role:localStorage.getItem('kk_role')});
-const say=t=>$('msg').textContent=t;
+const say=(t,c='')=>{$('msg').textContent=t;$('msg').className='status '+c};
+let audio,lock,resume=false;
+function feedback(){
+  navigator.vibrate?.(80);
+  $('cameraStage').classList.add('hit');setTimeout(()=>$('cameraStage').classList.remove('hit'),350);
+  try{audio??=new AudioContext();audio.resume();const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=1500;g.gain.value=.15;o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+.09)}catch{}
+}
+const VI={name:'Tên',status:'Trạng thái',counts:'Số lượng',n:'Số',last_synced:'Đồng bộ gần nhất',errors:'Lỗi / chờ duyệt',last_error:'Lỗi',employee_name:'Nhân viên',scans:'Lượt quét',barcodes:'Số mã khác nhau',barcode:'Mã',note:'Ghi chú',scanned_at:'Lúc quét',action:'Thao tác',before:'Trước',after:'Sau',at:'Lúc',actor:'Người sửa',token:'MÃ TRUY CẬP (chỉ hiện một lần)',retried:'Đã gửi lại',...LABEL};
+const HIDE=['id','event_id','session_id','user_id','target','rev','client_created_at','received_at','enqueued_at','synced_at'];
+const fmt=v=>Array.isArray(v)?v.map(fmt).join('\n\n')||'(không có)':v&&typeof v==='object'?Object.entries(v).filter(([k])=>!HIDE.includes(k)).map(([k,x])=>(VI[k]||k)+': '+(x&&typeof x==='object'?'\n'+fmt(x):VI[x]||(/_at$|^at$|synced/.test(k)&&x?new Date(x).toLocaleString('vi-VN'):x??'—'))).join('\n'):String(v);
 
 async function api(path,method='GET',body,token=me().token){
   if(!API)throw new Error('Chưa cấu hình URL Worker');
@@ -22,20 +31,21 @@ async function render(){
   rows.forEach(e=>n[e.sync_status]=(n[e.sync_status]||0)+1);
   $('counts').textContent=Object.entries(n).map(([k,v])=>LABEL[k]+': '+v).join(' · ');
   $('list').replaceChildren(...rows.slice(0,10).map(e=>{
-    const li=document.createElement('li'),b=document.createElement('button');
-    li.textContent=`${e.barcode} · ${e.employee_name} · ${new Date(e.scanned_at).toLocaleTimeString('vi-VN')} · ${LABEL[e.sync_status]}${e.noteDirty?' (ghi chú chờ gửi)':''}${e.error?' – '+e.error:''}${e.note?' · “'+e.note+'”':''} `;
-    b.textContent='Ghi chú';
-    b.onclick=async()=>{const v=prompt('Ghi chú cho lượt này',e.note);if(v===null)return;
+    const div=document.createElement('div'),info=document.createElement('div'),code=document.createElement('b'),sub=document.createElement('span'),btn=document.createElement('button');
+    div.className='item';btn.className='light btn-sm';btn.textContent='✎ Ghi chú';sub.className='small muted';
+    code.textContent=e.barcode;
+    sub.textContent=`${new Date(e.scanned_at).toLocaleTimeString('vi-VN')} · ${e.employee_name} · ${LABEL[e.sync_status]}${e.noteDirty?' · ghi chú chờ gửi':''}${e.error?' – '+e.error:''}${e.note?' · “'+e.note+'”':''}`;
+    btn.onclick=async()=>{const v=prompt('Ghi chú cho lượt này',e.note);if(v===null)return;
       await patch(e.event_id,x=>{x.note=v.slice(0,500);if(x.sync_status!=='pending')x.noteDirty=true});render();sync()};
-    li.append(b);return li}));
+    info.append(code,sub);div.append(info,btn);return div}));
 }
 async function add(code){
   const sid=$('session').value;
   if(!sid)return say('Chưa có phiên kiểm kê');
   const t=new Date().toISOString();
   try{await idb('readwrite',s=>s.add({event_id:crypto.randomUUID(),session_id:sid,barcode:code,employee_name:me().name,note:'',scanned_at:t,client_created_at:t,sync_status:'pending'}))}
-  catch{return say('KHÔNG LƯU ĐƯỢC mã '+code+'. Hãy quét lại.')}
-  say('✓ Đã lưu trên máy: '+code);navigator.vibrate?.(80);
+  catch{return say('KHÔNG LƯU ĐƯỢC mã '+code+'. Hãy quét lại.','error')}
+  say('Đã lưu: '+code,'success');feedback();
   $('again').textContent='+1 '+code;$('again').hidden=false;$('again').onclick=()=>add(code);
   render();sync();
 }
@@ -75,19 +85,21 @@ async function sessions(){
   if([...$('session').options].some(o=>o.value===cur))$('session').value=cur;
 }
 
-function stop(){sessionId++;releaseCamera();reader=null;live=false;camera.hidden=true;$('flash').hidden=true;$('scan').textContent='Quét mã'}
+function stop(){sessionId++;releaseCamera();reader=null;live=false;camera.hidden=true;$('cameraStage').hidden=true;$('flash').hidden=true;$('scan').hidden=false;lock?.release().catch(()=>{});lock=null}
 async function start(){
-  const sid=++sessionId;live=true;camera.hidden=false;$('scan').textContent='Dừng camera';say('Đang mở camera…');
+  const sid=++sessionId;live=true;camera.hidden=false;$('cameraStage').hidden=false;$('scan').hidden=true;try{audio??=new AudioContext();audio.resume()}catch{}say('Đang mở camera…');
   try{
     if(!window.ZXingBrowser)await loadScript(ZX,15000);
     if(sid!==sessionId)return;
     releaseCamera();
-    const t=CAM_ENV.tuning,t0=Date.now();let hard=false;
+    const t=CAM_ENV.tuning;let t0=Date.now(),hard=false;
     const r=reader=createReader(false,t.delay);
     const onResult=res=>{
       if(sid!==sessionId)return;
       if(!res){if(t.tryHarder&&!hard&&Date.now()-t0>2500&&r.setHints){hard=true;r.setHints(buildHints(true))}return}
       const code=barcodeString(res.getText()),now=Date.now();
+      // Như trang tra giá: mỗi món mới lại bắt đầu ở chế độ quét nhanh
+      t0=now;if(hard&&r.setHints){hard=false;try{r.setHints(buildHints(false))}catch{}}
       // mã còn nằm trong khung thì không ghi lại; đưa ra ngoài 1,5 giây rồi đưa vào = lượt mới
       const repeat=code===last.code&&now-last.seen<1500;
       last={code,seen:now};
@@ -101,7 +113,11 @@ async function start(){
     const caps=await tuneTrack(track);
     if(sid!==sessionId)return releaseCamera();
     $('flash').hidden=!caps.torch;say('Đưa mã vạch vào khung');
-  }catch(err){if(sid===sessionId){stop();say(cameraErrorMessage(err))}}
+    // Một số máy Android chỉ báo có đèn flash sau khi video chạy
+    if(!caps.torch&&CAM_ENV.isAndroid)setTimeout(()=>{if(sid===sessionId&&activeVideoTrack()?.getCapabilities?.().torch)$('flash').hidden=false},800);
+    $('cameraStage').scrollIntoView({block:'center',behavior:'smooth'});
+    try{const l=await navigator.wakeLock?.request('screen');if(sid===sessionId)lock=l;else l?.release()}catch{}
+  }catch(err){if(sid===sessionId){stop();say(cameraErrorMessage(err),'error')}}
 }
 async function show(){
   const u=me();
@@ -117,11 +133,11 @@ $('enter').onclick=async()=>{
   catch(err){alert(err.message)}
 };
 $('logout').onclick=()=>{stop();['kk_token','kk_role','kk_name'].forEach(k=>localStorage.removeItem(k));$('name').value='';show()};
-$('scan').onclick=()=>live?stop():start();
+$('scan').onclick=start;$('stopCamera').onclick=()=>{stop();say('')};
 $('flash').onclick=async()=>{try{await activeVideoTrack().applyConstraints({advanced:[{torch:!flashOn}]});flashOn=!flashOn}catch{say('Không bật được đèn')}};
 $('manual').onkeydown=e=>{const c=barcodeString(e.target.value);if(e.key==='Enter'&&c){add(c.slice(0,64));e.target.value=''}};
 $('sync').onclick=async()=>{await sessions();sync()};
-const act=fn=>async()=>{try{const d=await fn();$('out').textContent=JSON.stringify(d,null,1);await sessions()}catch(err){$('out').textContent=err.message}};
+const act=fn=>async()=>{try{const d=await fn();$('out').textContent=fmt(d);await sessions()}catch(err){$('out').textContent=err.message}};
 $('create').onclick=act(()=>api('/v1/sessions','POST',{name:$('sname').value.trim()}));
 $('open').onclick=act(()=>api(`/v1/sessions/${$('session').value}/open`,'POST'));
 $('close').onclick=act(()=>confirm('Đóng phiên đang chọn?')?api(`/v1/sessions/${$('session').value}/close`,'POST'):{});
@@ -130,7 +146,7 @@ $('retry').onclick=act(()=>api('/v1/retry','POST'));
 document.querySelectorAll('[data-get]').forEach(b=>b.onclick=act(()=>api(`/v1/${b.dataset.get}?limit=200&session_id=${$('session').value}`)));
 const net=()=>$('net').textContent=navigator.onLine?'🟢 Có mạng':'🔴 Mất mạng';
 addEventListener('online',()=>{net();sync()});addEventListener('offline',net);
-document.addEventListener('visibilitychange',()=>document.hidden?stop():sync());
+document.addEventListener('visibilitychange',()=>{if(document.hidden){resume=live;stop()}else{if(resume)start();resume=false;sync()}});
 addEventListener('pagehide',stop);setInterval(sync,15000);net();
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
 const open=indexedDB.open('kiemke',1);
