@@ -1842,24 +1842,47 @@ function initAdmin(root) {
     else return;
     redraw(sid);
   });
+  // Serialize save/publish actions in this tab; server already serializes admin writes.
+  let cfgBusy = false;
+  const cfgFast = () => !!(lastStatus && lastStatus.fastPublish === 1);
   A("admSave").onclick = async () => {
-    const b = A("admSave"); b.disabled = true;
-    try { if (await saveCfg()) { st("admGsSt", "Đã lưu cấu hình. Bấm “Lưu và phát hành” để người dùng nhận dữ liệu.", "success"); await discover(); } }
-    catch (e) { st("admGsSt", e.message, "error"); } finally { b.disabled = false; }
+    if (cfgBusy || A("admDiscover").disabled) return;
+    const b = A("admSave"), b2 = A("admPublish"), d = A("admDiscover");
+    cfgBusy = true; b.disabled = b2.disabled = d.disabled = true;
+    try {
+      if (await saveCfg()) {
+        st("admGsSt", "Đã lưu cấu hình. Bấm “Lưu và phát hành” để người dùng nhận dữ liệu." +
+          (cfgFast() ? " Bấm “Tải lại danh sách sheet” nếu cần làm mới thông tin nguồn." : ""), "success");
+        // Fast server already validated all configurations; avoid scanning every source sheet again.
+        if (!cfgFast()) await discover();
+      }
+    } catch (e) { st("admGsSt", "Chưa xác nhận được lưu cấu hình: " + e.message + "\nTải lại danh sách sheet để kiểm tra trước khi thử lại.", "error"); }
+    finally { cfgBusy = false; b.disabled = b2.disabled = d.disabled = false; }
   };
   A("admPublish").onclick = async () => {
+    if (cfgBusy || A("admDiscover").disabled) return;
     const err = validate(); if (err) return st("admGsSt", err, "error");
     const n = disc.sheets.filter(s => cfg[s.sheetId].include).length;
     if (!confirm(`Phát hành ${n} sheet cho người dùng? Bản đang phát hành chỉ bị thay khi TẤT CẢ sheet xử lý thành công.`)) return;
-    const b = A("admPublish"), b2 = A("admSave"); b.disabled = b2.disabled = true;
+    const b = A("admPublish"), b2 = A("admSave"), d = A("admDiscover");
+    cfgBusy = true; b.disabled = b2.disabled = d.disabled = true;
     try {
-      if (!(await saveCfg())) return;
-      st("admGsSt", "Đang phát hành… có thể mất vài phút với dữ liệu lớn, vui lòng không đóng trang.");
-      const s = await call({ action: "gsPublish" }); render(s);
-      st("admGsSt", `Đã phát hành ${s.published.sheets} sheet · ${s.published.rows} dòng (phiên bản ${s.version}). Người dùng bấm “Cập nhật giá mới nhất” để nhận.`, "success");
-      await discover().catch(() => {});
-    } catch (e) { st("admGsSt", "Chưa phát hành được: " + e.message + "\nBản đang phát hành vẫn giữ nguyên.", "error"); }
-    finally { b.disabled = b2.disabled = false; }
+      const fast = cfgFast();
+      let s;
+      if (fast) {
+        st("admGsSt", "Đang lưu cấu hình và phát hành… vui lòng không đóng trang.");
+        s = await call({ action: "gsSavePublish", url: disc.spreadsheetId, sheets: payload() });
+      } else {
+        if (!(await saveCfg())) return;
+        st("admGsSt", "Đang phát hành… có thể mất vài phút với dữ liệu lớn, vui lòng không đóng trang.");
+        s = await call({ action: "gsPublish" });
+      }
+      render(s);
+      st("admGsSt", `Đã phát hành ${s.published.sheets} sheet · ${s.published.rows} dòng (phiên bản ${s.version}). Người dùng bấm “Cập nhật giá mới nhất” để nhận.` +
+        (fast ? " Bấm “Tải lại danh sách sheet” nếu cần làm mới thông tin nguồn." : ""), "success");
+      if (!fast) await discover().catch(() => {});
+    } catch (e) { st("admGsSt", "Chưa xác nhận được phát hành: " + e.message + "\nKiểm tra trạng thái phiên bản trước khi thử lại; không tự động gửi lại.", "error"); }
+    finally { cfgBusy = false; b.disabled = b2.disabled = d.disabled = false; }
   };
   // ---- Đồng bộ lại / tự động / ngắt kết nối ----
   async function act(btn, body, ok) {
