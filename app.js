@@ -1380,7 +1380,22 @@ window.addEventListener("pageshow", e => { if (e.persisted && !restoring && !dat
 //          sheet  = { key, spreadsheetId, sheetId, sheetName, order, hidden, headerRow, headers, barcodeColumn, displayColumns, rows, index }
 // rows[i] có thêm 1 phần tử cuối = số dòng thật trong Google Sheet (chỉ số headers.length).
 const fmtTime = t => { try { return t ? new Date(t).toLocaleString("vi-VN") : ""; } catch (e) { return ""; } };
-const GS_CHUNK_ROWS = 2000;      // Code.gs cho phép tối đa 3000 dòng mỗi lô
+const GS_CHUNK_ROWS = 2000;      // tương thích máy chủ cũ và mạng yếu
+const GS_MAX_CHUNK_ROWS = 12000;
+const GS_MAX_CHUNK_CELLS = 120000; // giới hạn ô, kể cả cột số dòng
+function gsChunkRows(man, m) {
+  const advertised = man.maxChunkRows;
+  const cap = Number.isSafeInteger(advertised) && advertised >= 1 ? Math.min(advertised, GS_MAX_CHUNK_ROWS) : GS_CHUNK_ROWS;
+  const cellCap = Number.isSafeInteger(man.maxChunkCells) && man.maxChunkCells >= 1 ? Math.min(man.maxChunkCells, GS_MAX_CHUNK_CELLS) : GS_MAX_CHUNK_CELLS;
+  const networkCap = gsWorkerCount() === 1 ? GS_CHUNK_ROWS : GS_MAX_CHUNK_ROWS;
+  return Math.max(1, Math.min(cap, networkCap, Math.floor(cellCap / (m.headers.length + 1))));
+}
+// Giới hạn toàn phiên, không mở hàng chục yêu cầu cùng lúc; chế độ tiết kiệm dữ liệu dùng tuần tự.
+const GS_DOWNLOAD_WORKERS = 3;
+function gsWorkerCount() {
+  try { return navigator.connection?.saveData || /^(slow-2g|2g)$/.test(navigator.connection?.effectiveType || "") ? 1 : 3; }
+  catch (_) { return GS_DOWNLOAD_WORKERS; }
+}
 const GS_NETWORK_ERR = /failed to fetch|load failed|networkerror|network request failed/i;
 // Dựng chỉ mục barcode cho MỘT sheet theo cấu hình quản trị. Mã luôn là chuỗi; giữ MỌI bản ghi trùng mã.
 async function buildGsSheet(rec) {
@@ -1481,20 +1496,55 @@ function gsCheckManifest(man) {
   });
 }
 async function gsDownload(man, sheetsMeta, progress) {
-  const out = [];
-  for (let si = 0; si < sheetsMeta.length; si++) {
-    const m = sheetsMeta[si], rows = [], need = m.headers.length + 1;
-    while (rows.length < m.rowCount) {
-      progress(`Đang tải sheet “${m.sheetName}” (${si + 1}/${sheetsMeta.length}): ${rows.length}/${m.rowCount} dòng…`);
-      const j = await gsApiRetry({ action: "chunk", v: man.version, key: m.key, from: rows.length, n: GS_CHUNK_ROWS });
-      if (!j.ok) { const e = new Error(j.error || "Máy chủ báo lỗi."); e.stale = !!j.stale; throw e; }
-      if (String(j.version) !== String(man.version) || j.key !== m.key || j.from !== rows.length || j.total !== m.rowCount || !Array.isArray(j.rows)) throw new Error(`Dữ liệu sheet “${m.sheetName}” không khớp phiên bản hoặc vị trí lô.`);
-      if (!j.rows.length) throw new Error(`Máy chủ trả lô trống cho sheet “${m.sheetName}”.`);
-      for (const r of j.rows) { if (!Array.isArray(r) || r.length !== need) throw new Error(`Sheet “${m.sheetName}”: dòng dữ liệu sai số cột.`); rows.push(r); }
-      await yieldToMain();
+  // Từng range được gán một worker, giữ nguyên thứ tự sheet và dòng khi response về lệch nhau.
+  const out = sheetsMeta.map(m => ({ ...m, spreadsheetId: m.spreadsheetId || man.spreadsheetId,
+    rows: new Array(m.rowCount), lineFromData: true }));
+  const jobs = [];
+  sheetsMeta.forEach((m, si) => {
+    const n = gsChunkRows(man, m);
+    for (let from = 0; from < m.rowCount; from += n) {
+      jobs.push({ si, from, end: Math.min(from + n, m.rowCount) });
     }
-    out.push({ ...m, spreadsheetId: m.spreadsheetId || man.spreadsheetId, rows, lineFromData: true });
+  });
+  const total = sheetsMeta.reduce((n, m) => n + m.rowCount, 0);
+  let cursor = 0, done = 0, failure = null, fallback = false;
+  const learnedCaps = sheetsMeta.map(m => gsChunkRows(man, m));
+  async function worker() {
+    while (!failure && cursor < jobs.length) {
+      const job = jobs[cursor++], m = sheetsMeta[job.si], need = m.headers.length + 1;
+      try {
+        // Máy chủ có thể trả ít hơn n; đọc phần còn lại trong đúng range, không lấn range kế tiếp.
+        for (let from = job.from; from < job.end && !failure;) {
+          let n = Math.min(job.end - from, learnedCaps[job.si], fallback ? GS_CHUNK_ROWS : GS_MAX_CHUNK_ROWS);
+          const args = { action: "chunk", v: man.version, key: m.key, from, n };
+          let j;
+          if (n > GS_CHUNK_ROWS) {
+            try { j = await gsApi(args, 20000); }
+            catch (error) {
+              // Chỉ hạ cỡ khi truyền/đọc JSON lỗi, không bỏ qua lỗi phiên bản/schema.
+              fallback = true; n = Math.min(n, GS_CHUNK_ROWS);
+              j = await gsApiRetry({ ...args, n });
+            }
+          } else { j = await gsApiRetry(args); }
+          if (failure) return;
+          if (!j.ok) { const e = new Error(j.error || "Máy chủ báo lỗi."); e.stale = !!j.stale; throw e; }
+          if (String(j.version) !== String(man.version) || j.key !== m.key || j.from !== from ||
+              j.total !== m.rowCount || !Array.isArray(j.rows) || !j.rows.length || j.rows.length > n)
+            throw new Error(`Dữ liệu sheet “${m.sheetName}” không khớp phiên bản hoặc vị trí lô.`);
+          if (j.rows.length < n) learnedCaps[job.si] = Math.min(learnedCaps[job.si], j.rows.length); // server byte cap: do not reread oversized ranges
+          for (const row of j.rows) {
+            if (!Array.isArray(row) || row.length !== need) throw new Error(`Sheet “${m.sheetName}”: dòng dữ liệu sai số cột.`);
+            out[job.si].rows[from++] = row; done++;
+          }
+          progress(`Đang tải dữ liệu: ${done}/${total} dòng · ${sheetsMeta.length} sheet…`);
+          await yieldToMain();
+        }
+      } catch (error) { if (!failure || error.stale) failure = error; }
+    }
   }
+  await Promise.all(Array.from({ length: Math.min(gsWorkerCount(), jobs.length) }, worker));
+  if (failure) throw failure;
+  if (done !== total || out.some(sheet => sheet.rows.includes(undefined))) throw new Error("Dữ liệu chưa tải đủ, giữ nguyên phiên bản trước.");
   return out;
 }
 // Một lượt đồng bộ: tải đủ -> kiểm tra -> dựng chỉ mục -> LƯU (một giao dịch) -> mới công nhận phiên bản. Lỗi ở bước nào thì bản cũ giữ nguyên.
