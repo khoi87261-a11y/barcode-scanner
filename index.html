@@ -51,6 +51,12 @@
 @media(min-width:900px){
   #dataCard{grid-column:1/-1}
 }
+/* Quick next lookup: a compact bottom action bar only while viewing a result. */
+#lookupDock{position:fixed;left:0;right:0;bottom:0;z-index:40;padding:8px 12px calc(8px + env(safe-area-inset-bottom));pointer-events:none}
+#lookupDock .lookup-dock-inner{width:min(100%,680px);margin:0 auto;display:flex;gap:8px;background:#fff;border:1px solid #dbe3ee;border-radius:16px;padding:8px;box-shadow:0 -4px 20px #111a2e35;pointer-events:auto}
+#lookupDock button{flex:1;min-width:0;min-height:52px;font-size:16px;line-height:1.25;padding:9px 6px;overflow-wrap:anywhere}
+#lookupNextScan{background:#166534}
+body.has-lookup-dock{padding-bottom:calc(var(--lookup-dock-height,110px) + env(safe-area-inset-bottom))}
 </style>
 <!-- ============ CẤU HÌNH DUY NHẤT: dán URL "Ứng dụng web" Google Apps Script (kết thúc bằng /exec) vào giữa hai dấu nháy ============
      URL này không phải bí mật: nó chỉ cho phép ĐỌC giá. Ghi dữ liệu luôn cần mật khẩu quản trị (lưu trong Script Properties của Apps Script). -->
@@ -117,6 +123,12 @@
     </div>
     <div id="resultFields" class="results"></div>
   </section>
+  <div id="lookupDock" role="region" aria-label="Tra cứu tiếp" hidden>
+    <div class="lookup-dock-inner">
+      <button id="lookupNextInput" class="light" type="button">Nhập mã mới</button>
+      <button id="lookupNextScan" class="green" type="button">Quét mã tiếp</button>
+    </div>
+  </div>
   <section class="card" id="dataCard">
     <div class="card-head">
       <span class="icon-tile" aria-hidden="true">📁</span>
@@ -182,5 +194,42 @@
 })();
 </script>
 <script src="app.js?v=5bac5b7ce9c0"></script>
+<script>
+/* Presentation only. Reuse existing controls and their state; never start camera
+   without the user's tap, never clear stored price/data. */
+(function(){
+  const $id=id=>document.getElementById(id);
+  const dock=$id("lookupDock"),result=$id("result"),search=$id("searchCard"),
+    scan=$id("startCamera"),clear=$id("clearButton"),barcode=$id("barcodeInput"),
+    nextScan=$id("lookupNextScan"),nextInput=$id("lookupNextInput");
+  if(!dock||!result||!search||!scan||!clear||!barcode||!nextScan||!nextInput||typeof MutationObserver==="undefined")return;
+  function available(){return !result.hidden&&!scan.disabled}
+  function size(){
+    const h=Math.ceil(dock.getBoundingClientRect().height);
+    if(h>0)document.body.style.setProperty("--lookup-dock-height",(h+8)+"px");
+  }
+  function refresh(){
+    const show=available();
+    dock.hidden=!show;
+    document.body.classList.toggle("has-lookup-dock",show);
+    if(show)size();
+  }
+  function next(useCamera){
+    if(!available())return;
+    clear.click(); // existing UI-only clear; aborts any pending scroll to old result
+    if(useCamera)barcode.blur();
+    search.scrollIntoView({behavior:"auto",block:"start",inline:"nearest"});
+    if(useCamera&&!scan.disabled)scan.click(); // same synchronous user gesture
+    refresh();
+  }
+  nextScan.addEventListener("click",()=>next(true));
+  nextInput.addEventListener("click",()=>next(false));
+  const observer=new MutationObserver(refresh);
+  observer.observe(result,{attributes:true,attributeFilter:["hidden"]});
+  observer.observe(scan,{attributes:true,attributeFilter:["disabled"]});
+  if(typeof ResizeObserver!=="undefined"){const ro=new ResizeObserver(size);ro.observe(dock);}
+  refresh();
+})();
+</script>
 </body>
 </html>
