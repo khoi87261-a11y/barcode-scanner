@@ -958,7 +958,7 @@ function searchBarcode(value) {
   const sourceCount = foundIds.size + (gsHits.length ? 1 : 0);
   const gsTotal = gsHits.length, total = matches.length + gsTotal;
   const dupRows = matches.reduce((n, m) => n + m.others.length, 0) + gsHits.reduce((n, h) => n + h.others.length, 0);
-  resultSummary.textContent = `Mã vạch ${query} · ${total} kết quả` + (gsTotal ? ` (${gsTotal} từ Google Sheets)` : "") + (readySources.length ? ` · có trong ${foundIds.size}/${readySources.length} file Excel` : "") + (dupRows ? ` · có thêm ${dupRows} bản ghi trùng trong cùng sheet (bấm “Xem thêm bản ghi”)` : "") + ".";
+  resultSummary.textContent = `Mã vạch ${query} · ${total} kết quả` + (gsTotal ? ` (${gsTotal} từ Google Sheets) · Sheet đầu tiên có mã: ${gsHits[0].sheet.sheetName}` : "") + (readySources.length ? ` · có trong ${foundIds.size}/${readySources.length} file Excel` : "") + (dupRows ? ` · có thêm ${dupRows} bản ghi trùng trong cùng sheet (bấm “Xem thêm bản ghi”)` : "") + ".";
   result.hidden = false;
   pwOnSearch(true, total);          // [bổ sung] xem chú thích ở nhánh "không tìm thấy"
   setStatus(scanStatus,
@@ -1748,6 +1748,33 @@ function initAdmin(root) {
     for (let r = 0; r < info.sample.length; r++) if (detectBarcodeColumn(info.sample[r].map(x => String(x ?? ""))) >= 0) return r + 1;
     return 0;
   }
+  // Chỉ áp dụng mẫu chuẩn khi đủ 11 trường có tên rõ ràng; không suy diễn theo vị trí.
+  function defaultPriceColumns(headers, barcodeColumn) {
+    const names = headers.map(normalizeHeader);
+    const roles = [
+      ["offerno", "makhuyenmai"],
+      ["barcode", "mavach", "mavachsanpham", "ean", "ean13", "ean8", "upca", "upce"],
+      ["fullprice", "giagoc", "originalprice", "regularprice"],
+      ["newunitprice", "giabanmoi", "giakhuyenmai", "saleprice", "newprice"],
+      ["startday", "startdate", "ngaybatdau"],
+      ["endday", "enddate", "ngayketthuc"],
+      ["sale", "discountpercent", "phantramgiam"],
+      ["brand", "thuonghieu"],
+      ["ma", "mahang", "masanpham", "itemcode", "productcode"],
+      ["mau", "color", "colour"],
+      ["size", "kichco"]
+    ];
+    // %SALE phải được phân biệt với cột SALE chung; chỉ nhận tên có dấu % hoặc tên tỷ lệ rõ ràng.
+    const picks = roles.map((aliases, role) => {
+      const matches = names.flatMap((name, i) => {
+        if (role === 6 && name === "sale") return /^\s*%\s*sale\s*$/i.test(String(headers[i])) ? [i] : [];
+        return aliases.includes(name) ? [i] : [];
+      });
+      return matches.length === 1 ? matches[0] : -1;
+    });
+    if (picks.includes(-1) || picks[1] !== barcodeColumn || new Set(picks).size !== 11) return null;
+    return picks.sort((a,b) => a-b);
+  }
   function initCfg(info) {
     const w = info.columnCount, all = Array.from({ length: w }, (_, i) => i);
     if (info.saved) {
@@ -1755,11 +1782,14 @@ function initAdmin(root) {
       return { include: !!s.include, headerRow: s.headerRow | 0, barcodeColumn: Number.isInteger(s.barcodeColumn) ? s.barcodeColumn : -1, disp: new Set(Array.isArray(s.displayColumns) ? s.displayColumns.filter(i => i < w) : all), open: false };
     }
     const hr = autoHeader(info), bc = hr > 0 ? detectBarcodeColumn(headersFor(info, hr)) : -1;
-    return { include: w > 0 && bc >= 0 && !info.hidden, headerRow: hr, barcodeColumn: bc, disp: new Set(all), open: false };   // sheet ẩn: mặc định không chọn (quản trị tự bật nếu cần)
+    const preset = hr > 0 ? defaultPriceColumns(headersFor(info, hr), bc) : null;
+    return { include: !!preset && !info.hidden, headerRow: hr, barcodeColumn: bc, disp: new Set(preset || []), open: false };   // Không tự chọn nguồn lạ/ẩn; cần quản trị xác nhận.
   }
   function sheetCard(info) {
     const c = cfg[info.sheetId], w = info.columnCount, hdr = headersFor(info, c.headerRow), id = esc(info.sheetId);
+    const preset = defaultPriceColumns(hdr, c.barcodeColumn);
     const warn = (info.changes || []).map(x => "⚠ Nguồn đã thay đổi: " + x.text);
+    if (w && !info.saved && !preset && !c.disp.size) warn.push("Chưa khớp đủ 11 cột tra giá chuẩn. Hãy chọn cột thủ công và kiểm tra trước khi lưu.");
     if (info.changes && info.changes.length) warn.push("Hãy kiểm tra cấu hình bên dưới rồi bấm “Lưu cấu hình” để xác nhận.");
     if (info.isNew) warn.push("Sheet mới, chưa từng được cấu hình.");
     if (!w) warn.push("Sheet đang trống, không thể phát hành.");
@@ -1779,7 +1809,7 @@ function initAdmin(root) {
         <label class="gs-lab">Dòng tiêu đề<select data-f="hr">${hrOpts}</select></label>
         <label class="gs-lab">Cột mã vạch<select data-f="bc">${bcOpts}</select></label>
         <div class="gs-lab">Cột hiển thị cho người dùng (${c.disp.size}/${w})</div>
-        <div class="gs-bar"><button type="button" class="light btn-sm" data-f="colAll">Chọn tất cả cột</button><button type="button" class="light btn-sm" data-f="colNone">Bỏ chọn tất cả cột</button></div>
+        <div class="gs-bar">${preset ? '<button type="button" class="light btn-sm" data-f="colDefault">11 cột chuẩn</button>' : ''}<button type="button" class="light btn-sm" data-f="colAll">Chọn tất cả cột</button><button type="button" class="light btn-sm" data-f="colNone">Bỏ chọn tất cả cột</button></div>
         <div class="gs-cols">${cols}</div>
         <div class="gs-lab">Xem trước ${Math.min(8, info.sample.length)} dòng đầu</div><div class="gs-prev"><table>${rowsPrev}</table></div>
       </details>` : ""}</div>`;
@@ -1828,7 +1858,12 @@ function initAdmin(root) {
     const card = e.target.closest("[data-card]"); if (!card) return;
     const sid = card.dataset.card, info = infoOf(sid), c = cfg[sid], f = e.target.dataset.f;
     if (f === "inc") c.include = e.target.checked;
-    else if (f === "hr") { c.headerRow = Number(e.target.value) | 0; c.barcodeColumn = c.headerRow > 0 ? detectBarcodeColumn(headersFor(info, c.headerRow)) : -1; }   // đổi dòng tiêu đề: nhận diện lại cột mã vạch
+    else if (f === "hr") {
+      c.headerRow = Number(e.target.value) | 0;
+      c.barcodeColumn = c.headerRow > 0 ? detectBarcodeColumn(headersFor(info, c.headerRow)) : -1;
+      // Header được chọn lại: chỉ đề xuất trên sheet mới chưa có cột nào; không ghi đè lựa chọn thủ công.
+      if (!info.saved && !c.disp.size) c.disp = new Set(defaultPriceColumns(headersFor(info, c.headerRow), c.barcodeColumn) || []);
+    }
     else if (f === "bc") c.barcodeColumn = Number(e.target.value);
     else if (f === "col") { const i = Number(e.target.dataset.i); e.target.checked ? c.disp.add(i) : c.disp.delete(i); }
     else return;
@@ -1837,7 +1872,12 @@ function initAdmin(root) {
   list.addEventListener("click", e => {
     const b = e.target.closest("button[data-f]"); if (!b) return;
     const sid = b.closest("[data-card]").dataset.card, info = infoOf(sid), c = cfg[sid];
-    if (b.dataset.f === "colAll") c.disp = new Set(Array.from({ length: info.columnCount }, (_, i) => i));
+    if (b.dataset.f === "colDefault") {
+      const preset = defaultPriceColumns(headersFor(info, c.headerRow), c.barcodeColumn);
+      if (!preset) return;
+      c.disp = new Set(preset);
+    }
+    else if (b.dataset.f === "colAll") c.disp = new Set(Array.from({ length: info.columnCount }, (_, i) => i));
     else if (b.dataset.f === "colNone") c.disp = new Set();
     else return;
     redraw(sid);
