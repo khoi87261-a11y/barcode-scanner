@@ -826,6 +826,16 @@ function createField(header,value,priority=false,extra="") {
   const val=document.createElement("div");val.className="field-value";val.textContent=displayValue(value);
   field.append(name,val);return field;
 }
+// Trang tra giá: chỉ tô nổi các tiêu đề giá rõ ràng, không đổi giá trị hay thứ tự cột.
+function lookupFieldClass(header, index, barcodeColumn) {
+  if(index===barcodeColumn)return "f-barcode";
+  const n=normalizeHeader(header);
+  if(n==="newunitprice")return "f-price";
+  if(n==="fullprice")return "f-oldPrice";
+  if(/^\s*%\s*sale\s*$/i.test(String(header)))return "f-discount";
+  const type=classifyField(header);
+  return ["price","oldPrice","discount"].includes(type)?"f-"+type:"";
+}
 // Dựng một bản ghi đầy đủ (dùng cho cả bản ghi chính và các bản ghi trùng).
 function buildRecordCard(source,product,query,opts={}) {
   const card=document.createElement("article");card.className="product-card";
@@ -852,7 +862,10 @@ function buildRecordCard(source,product,query,opts={}) {
     card.append(d);
   }
   const nameIndex=source.headers.findIndex((h,i)=>visible.includes(i)&&classifyField(h)==="name");
-  const title=document.createElement("h3");title.className="product-title";title.textContent=nameIndex>=0&&displayValue(product.values[nameIndex]).trim()?displayValue(product.values[nameIndex]):"Thông tin sản phẩm";card.append(title);
+  if(!opts.compactPriceView || (nameIndex>=0&&displayValue(product.values[nameIndex]).trim())){
+    const title=document.createElement("h3");title.className="product-title";title.textContent=nameIndex>=0&&displayValue(product.values[nameIndex]).trim()?displayValue(product.values[nameIndex]):"Thông tin sản phẩm";card.append(title);
+  }
+  if(!opts.compactPriceView){
   const priorities=["price","oldPrice","discount","promotion","name"];
   const chosen=[];
   priorities.forEach(type=>source.headers.forEach((header,i)=>{
@@ -862,10 +875,11 @@ function buildRecordCard(source,product,query,opts={}) {
   grid.append(createField("Mã vạch",query,true,"f-barcode wide"));
   chosen.forEach(item=>grid.append(createField(item.header,product.values[item.i],true,"f-"+item.type)));
   card.append(grid);
+  }
   const details=document.createElement("details");details.className="all-fields";details.open=true;
   const summary=document.createElement("summary");summary.textContent=`Các cột đã chọn (${visible.length}/${source.headers.length})`;details.append(summary);
   const fields=document.createElement("div");fields.className="field-list";
-  source.headers.forEach((header,i)=>{if(visible.includes(i))fields.append(createField(header||`Tiêu đề trống (cột ${i+1})`,product.values[i]));});
+  source.headers.forEach((header,i)=>{if(visible.includes(i))fields.append(createField(header||`Tiêu đề trống (cột ${i+1})`,product.values[i],false,lookupFieldClass(header,i,opts.barcodeColumn)));});
   details.append(fields);card.append(details);
   const meta=document.createElement("div");meta.className="pc-meta";
   const chips=[`File: ${source.file.name}`];
@@ -965,7 +979,24 @@ function searchBarcode(value) {
     `Đã tìm thấy ${total} kết quả từ ${sourceCount} nguồn. Mỗi thẻ là một sheet.`,
     "success"
   );
-  result.scrollIntoView({ behavior: "smooth", block: "start" });
+  scrollToLookupPrice();
+}
+function scrollToLookupPrice() {
+  // Không nhảy sang sheet thứ hai dù sheet thứ nhất thiếu giá.
+  const first = resultFields.querySelector(".product-card");
+  const price = first && first.querySelector(".f-price");
+  const target = price || first || result;
+  // Đóng bàn phím nếu đang nhập mã. Chờ layout/viewport ổn định trước khi cuộn.
+  const focused = document.activeElement === barcodeInput;
+  const vv = window.visualViewport;
+  const keyboard = focused || !!(vv && window.innerHeight - vv.height > 80);
+  if (focused) barcodeInput.blur();
+  const go = () => {
+    if (result.hidden || !target.isConnected || !result.contains(target)) return;
+    target.scrollIntoView({ behavior: "auto", block: price ? "center" : "start", inline: "nearest" });
+  };
+  if (keyboard) setTimeout(() => requestAnimationFrame(go), 260);
+  else requestAnimationFrame(() => requestAnimationFrame(go));
 }
 $("searchButton").addEventListener("click",()=>searchBarcode(barcodeInput.value));
 barcodeInput.addEventListener("keydown",event=>{if(event.key==="Enter")searchBarcode(barcodeInput.value);});
@@ -1604,7 +1635,7 @@ async function syncPrices() {
 // Thẻ kết quả Google Sheets: tái dùng buildRecordCard, đổi nhãn để không nhầm với "File tổng/File kèm theo".
 function buildGsCard(sheet, p, query, opts = {}) {
   const pseudo = sheet._src || (sheet._src = { id: "gs:" + sheet.key, label: sheet.sheetName, file: { name: (gsData && gsData.spreadsheetName) || "Google Sheets" }, headers: sheet.headers, displayColumns: sheet.displayColumns, selectedSheets: [], sheetCount: 1 });
-  const card = buildRecordCard(pseudo, p, query, opts);
+  const card = buildRecordCard(pseudo, p, query, { ...opts, compactPriceView: true, barcodeColumn: sheet.barcodeColumn });
   card.classList.remove("is-main", "is-extra"); card.classList.add("is-price");
   const role = card.querySelector(".role"); if (role) { role.className = "role role-price"; role.textContent = "Google Sheets"; }
   const src = card.querySelector(".pc-source"); if (src) src.textContent = sheet.sheetName + (pseudo.file.name && gsData && gsData.mode === "multi" ? " · " + pseudo.file.name : "");
